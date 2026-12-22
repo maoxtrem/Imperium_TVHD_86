@@ -32,6 +32,18 @@ async function samePassword(secret, id, key, candidate) {
   }
 }
 
+async function webProviders(env) {
+  const {choices}=await bridge(env,{op:'webProviders'})
+  return choices.filter(item=>playerOrigins.has(new URL(item.url).origin))
+}
+
+async function providerOptions(env) {
+  try {
+    const services=(await webProviders(env)).map(({id,name,url})=>({id,name,insecure:url.startsWith('http:')}))
+    return reply({services})
+  } catch { return reply({error:'No se pudieron consultar los servicios.'},503) }
+}
+
 export async function playerAccess(request, env) {
   if (request.method !== 'POST') return reply({error:'Método no admitido.'}, 405)
   if (request.headers.get('origin') !== new URL(request.url).origin ||
@@ -79,6 +91,22 @@ export async function playerAccess(request, env) {
       'ON CONFLICT(id) DO UPDATE SET attempts = attempts + 1 WHERE attempts < 12 RETURNING attempts'
     ).bind(ipKey, timeWindow).first()
     if (!limit) return reply({error:'Demasiados intentos. Vuelve a intentarlo en unos minutos.'}, 429)
+
+    // Legacy panel assignments remain available without sending their passwords to a DNS.
+    if (credentials.service) {
+      const service=credentials.service
+      const server=(await webProviders(env)).find(item=>item.id===service)
+      if (!server) return reply({error:'Servicio no disponible. Actualiza la página.'},400)
+      const {result}=await bridge(env,{op:'webVerify',service,username:username.trim(),password})
+      if (!result?.valid) return reply({error:result?.error||'Proveedor no disponible.'},result?.denied?401:503)
+      const link=allowedUpstream(providerUrl(server.url,username.trim(),password))
+      const session=urlEncodeBytes(crypto.getRandomValues(new Uint8Array(24)))
+      const expires=Math.min(result.until||Infinity,now+maximumPlaybackAge)
+      const token=await sealMedia(link,expires,await playerKey(env),session,'catalog')
+      return Response.json({lists:[{name:server.name,url:token}]},{headers:{
+        'Cache-Control':'no-store','Set-Cookie':sessionCookie(session,maximumPlaybackAge/1000)
+      }})
+    }
 
     const {results} = await database.prepare(
       "SELECT id, data FROM panel_records WHERE kind='user' AND json_extract(data,'$.username')=?"

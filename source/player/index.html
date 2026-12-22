@@ -10,7 +10,7 @@
 <script src="/reproductor/hls.min.js" defer></script>
 <script src="/reproductor/mpegts.js?v=1.8.0" defer></script>
 <script src="/reproductor/lines.js?v=5" defer></script>
-<script src="/reproductor/player.js?v=13" defer></script>
+<script src="/reproductor/player.js?v=14" defer></script>
 </head>
 <body>
 <header class="top">
@@ -34,6 +34,7 @@
     <h1 id="source-title">Inicia sesión</h1>
     <p class="muted">Usa tu cuenta de Imperium TVHD para abrir tus canales, películas y series.</p>
     <form id="account-form" method="post" action="/reproductor/acceso">
+      <label>Servicio<select id="provider" disabled><option value="">Consultando servicios…</option></select></label>
       <label>Usuario<input id="username" name="username" autocomplete="username" maxlength="256" required></label>
       <label>Contraseña<input id="password" name="password" type="password" autocomplete="current-password" maxlength="512" required></label>
       <button class="primary">Iniciar sesión</button>
