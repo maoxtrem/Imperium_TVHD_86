@@ -691,12 +691,36 @@ async function accessAccount(credentials, signal) {
     skipped ? skipped.toLocaleString('es') + ' señales de orígenes no habilitados se omitieron.' : '')
 }
 
+async function loadProviders() {
+  const select=$('provider')
+  try {
+    const response=await fetch('/reproductor/servicios',{cache:'no-store',signal:AbortSignal.timeout(10000)})
+    const {services}=await response.json()
+    if(!response.ok||!Array.isArray(services)) throw Error()
+    select.replaceChildren()
+    if(services.length>1)select.add(new Option('Selecciona tu proveedor','choose'))
+    for(const item of services)select.add(new Option(item.name+(item.insecure?' · HTTP sin cifrar':''),item.id))
+  } catch {
+    select.replaceChildren()
+    message('No se pudieron consultar los proveedores. Puedes usar tus listas del panel o recargar la página.')
+  }
+  select.add(new Option('Mis listas del panel',''))
+  select.disabled=false
+}
+loadProviders()
+
 $('account-form').addEventListener('submit', event => {
   event.preventDefault()
+  const service=$('provider').value
+  if($('provider').disabled||service==='choose'){
+    message('Espera a que carguen los servicios y selecciona tu proveedor.')
+    $('provider').focus()
+    return
+  }
   const username = $('username').value.trim()
   const password = $('password').value
   $('password').value = ''
-  load(signal => accessAccount({username,password}, signal))
+  load(signal => accessAccount({username,password,service}, signal))
 })
 $('cancel-load').addEventListener('click', () => {
   request?.abort()
