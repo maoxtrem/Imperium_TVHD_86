@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS web_login_limits (id TEXT PRIMARY KEY, period INTEGER NOT NULL, attempts INTEGER NOT NULL);

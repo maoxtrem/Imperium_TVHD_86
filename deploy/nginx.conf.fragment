@@ -1,0 +1,7 @@
+location = /vs_vps.apk {
+    alias /srv/imperium/releases/86/vs_vps.apk;
+    types { application/vnd.android.package-archive apk; }
+    default_type application/vnd.android.package-archive;
+    add_header Content-Disposition 'attachment; filename="vs_vps.apk"';
+    add_header Cache-Control "no-store";
+}
