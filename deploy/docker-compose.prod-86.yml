@@ -1,0 +1,50 @@
+name: imperium-tvhd-86
+
+services:
+  panel:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: imperium-tvhd-86-panel:local
+    container_name: imperium-tvhd-86-panel
+    env_file:
+      - path: ./env.production
+        required: false
+    environment:
+      PORT: "8787"
+      DB_HOST: mariadb_prod
+      DB_PORT: "3306"
+      DB_NAME: imperium_tvhd_86
+      DB_USER: symfony
+      PAIR_ENDPOINT: http://imperium-tvhd-86-pair:8788/pair
+      PAIR_INTERNAL_URL: http://imperium-tvhd-86-pair:8788
+      PUBLIC_BASE_URL: https://webplayer.imperiumtvhd.com/
+    expose: ["8787"]
+    networks: [prod_internal_net, db_network]
+    restart: unless-stopped
+
+  pair:
+    build:
+      context: ..
+      dockerfile: pair/Dockerfile
+    image: imperium-tvhd-86-pair:local
+    container_name: imperium-tvhd-86-pair
+    env_file:
+      - path: ./env.production
+        required: false
+    environment:
+      PORT: "8788"
+      DB_HOST: mariadb_prod
+      DB_PORT: "3306"
+      DB_NAME: imperium_tvhd_86
+      DB_USER: symfony
+      PUBLIC_BASE_URL: https://pair.imperiumtvhd.com/
+    expose: ["8788"]
+    networks: [prod_internal_net, db_network]
+    restart: unless-stopped
+
+networks:
+  prod_internal_net:
+    external: true
+  db_network:
+    external: true

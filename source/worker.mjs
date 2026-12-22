@@ -9,7 +9,7 @@ async function pushDNS(env){
 }
 async function bridge(env,body){
  if(!env.PAIR_SECRET)throw Error('Falta configurar la conexión al servidor.')
- const r=await (env.PAIR_FETCH||fetch)('https://pair.imperiumtvhd.com/pair',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(body.op==='demoInventory'?23000:body.op==='demoStatus'?11000:8000),headers:{'Content-Type':'application/json','X-Imperium':env.PAIR_SECRET},body:JSON.stringify(body)})
+ const r=await (env.PAIR_FETCH||fetch)(env.PAIR_ENDPOINT||'https://pair.imperiumtvhd.com/pair',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(body.op==='demoInventory'?23000:body.op==='demoStatus'?11000:8000),headers:{'Content-Type':'application/json','X-Imperium':env.PAIR_SECRET},body:JSON.stringify(body)})
  if(!r.ok)throw Error('Servidor de equipos no disponible ('+r.status+').')
  const j=await r.json()
  if(j.error)throw Error(j.error)

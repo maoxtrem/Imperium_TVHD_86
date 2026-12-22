@@ -1,1 +1,5 @@
 .local/
+
+# Secretos y configuración de producción
+deploy/admin-credentials.txt
+deploy/env.production
