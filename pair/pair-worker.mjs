@@ -2,6 +2,32 @@ async function catalog(env){
  const row=await env.DB.prepare('SELECT config FROM tv_settings WHERE id=2').first()
  return JSON.parse(row?.config||env.INITIAL_SERVICES||'[]')
 }
+// Both clients use the same provider identity and credential check.
+async function providerId({id,url}) {
+ return hex(await digest(id+'|'+url))
+}
+async function verifyProvider(server,user,password) {
+ const unavailable={error:'No se pudo validar la cuenta con el proveedor. Intenta de nuevo.'}
+ if(typeof user!=='string'||!user.trim()||user.length>256||typeof password!=='string'||!password||password.length>512)
+   return {error:'Revisa el usuario y la contraseña.'}
+ try {
+   const url=new URL(server.url)
+   if(!['https:','http:'].includes(url.protocol)||url.username||url.password||url.search||url.hash)return unavailable
+   url.pathname=url.pathname.replace(/\/+$/,'')+'/player_api.php'
+   url.search=new URLSearchParams({username:user.trim(),password})
+   const response=await fetch(url,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(6000)})
+   const denied={error:'Usuario o contraseña incorrectos, o cuenta inactiva.',denied:true}
+   if([401,403].includes(response.status))return denied
+   if(!response.ok)return unavailable
+   const info=(await response.json())?.user_info
+   if(info?.auth==null)return unavailable
+   if(![true,1,'1'].includes(info.auth)|| (info.status && String(info.status).toLowerCase()!=='active'))return denied
+   const until=Number(info.exp_date||0)*1000
+   if(!Number.isFinite(until))return unavailable
+   if(until && until<=Date.now())return denied
+   return {valid:true,until}
+ }catch{return unavailable}
+}
 async function service(req,env){
  try{
  const body=await req.json()
@@ -48,7 +74,7 @@ async function service(req,env){
  const r=await env.DB.prepare('INSERT INTO tv_lists SELECT ?,?,? WHERE (SELECT count(*) FROM tv_lists WHERE device=?)<20').bind(device,k,val,device).run()
  return r.meta.changes?json({saved:true,playlist:entry.url}):json({error:'Límite de listas alcanzado.'})
  }
- const choices=await Promise.all(services.map(async({name,id,url},i)=>({id:hex(await digest(id+'|'+url)),label:services.length===1?name:name+'   ·   '+(i+1)+'/'+services.length+'   ·   Cambiar',notice:(services.length>1?'Pulsa el nombre para cambiar de servicio. ':'')+(url.startsWith('http:')?'El proveedor usa HTTP sin cifrar.':'Conexión HTTPS al proveedor.')})))
+ const choices=await Promise.all(services.map(async({name,id,url},i)=>({id:await providerId({id,url}),label:services.length===1?name:name+'   ·   '+(i+1)+'/'+services.length+'   ·   Cambiar',notice:(services.length>1?'Pulsa el nombre para cambiar de servicio. ':'')+(url.startsWith('http:')?'El proveedor usa HTTP sin cifrar.':'Conexión HTTPS al proveedor.')})))
  if(!body.service){
  const {urls}=await android(null,env,id)
  const saved=urls.filter(x=>x.url!==root+'prueba.m3u')
@@ -63,6 +89,8 @@ async function service(req,env){
  if(!server)return json({error:'Servicio cambiado. Actualiza los servidores.'})
  const user=String(body.user||'').trim(),password=String(body.password||'')
  if(!user||!password||user.length>256||password.length>512)return json({error:'Revisa el usuario y la contraseña.'})
+ const check=await verifyProvider(server,user,password)
+ if(!check.valid)return json({error:check.error})
  const k='tv-'+(await digest(device+'|'+server.id)).slice(0,16).reduce((s,n,i)=>s+([4,6,8,10].includes(i)?'-':'')+n.toString(16).padStart(2,'0'),'')
  const entry={id:k,name:server.name,type:'xc',is_protected:'0',server:server.id,origin:server.url,url:server.url.replace(/\/+$/,'')+'/get.php?username='+encodeURIComponent(user)+'&password='+encodeURIComponent(password)+'&type=m3u_plus&output=ts'}
  const val=await crypt(env.PAIR_SECRET,row.mac+k,entry)
@@ -454,6 +482,14 @@ async function manage(req,env){
  if(!secret||!req.headers.has('X-Imperium')||hex(await digest(req.headers.get('X-Imperium')))!==hex(await digest(secret)))return json({},403)
  const body=await req.json()
  const {op,mac,proof,client,expires,playlist,config}=body
+ if(op==='webProviders'||op==='webVerify'){
+  const servers=await catalog(env)
+  const choices=await Promise.all(servers.map(async server=>({id:await providerId(server),name:server.name,url:server.url})))
+  if(op==='webProviders')return json({choices})
+  const server=choices.find(item=>item.id===body.service)
+  if(!server)return json({result:{error:'Servicio cambiado. Actualiza la página.'}})
+  return json({result:await verifyProvider(server,body.username,body.password)})
+ }
  if(op==='services'){
   if(!body.request||typeof body.request!=='object'||Array.isArray(body.request))return json({error:'Solicitud de servicios inválida.'},400)
   return service(new Request('https://internal.invalid/api/services',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body.request)}),env)
