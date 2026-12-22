@@ -12,7 +12,7 @@ async function bridge(env,body){
  const r=await (env.PAIR_FETCH||fetch)(env.PAIR_ENDPOINT||'https://pair.imperiumtvhd.com/pair',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(body.op==='demoInventory'?23000:body.op==='demoStatus'?11000:8000),headers:{'Content-Type':'application/json','X-Imperium':env.PAIR_SECRET},body:JSON.stringify(body)})
  if(!r.ok)throw Error('Servidor de equipos no disponible ('+r.status+').')
  const j=await r.json()
- if(j.error)throw Error(j.error)
+ if(j.error&&body.op!=='services')throw Error(j.error)
  return j
 }
 async function assign(env,client,user,op,proof){
@@ -183,6 +183,7 @@ export default {async fetch(req,env,ctx){
  if(path.startsWith('/reproductor/media/'))return relayMedia(req,env,path.split('/').at(-1))
  if(path==='/reproductor/salir')return endPlayerSession(req)
  if(path.startsWith('/reproductor/demo/')||path==='/reproductor/prueba.m3u')return new Response(null,{status:404})
+ if(path==='/reproductor/servicios'&&req.method==='GET')return providerOptions(env)
  if(path==='/reproductor/acceso')return playerAccess(req,env)
  if(path==='/reproductor'||path==='/reproductor/')return req.method==='GET'
    ?new Response(PLAYER_PAGE,{headers:{
