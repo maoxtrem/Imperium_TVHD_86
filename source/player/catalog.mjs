@@ -162,7 +162,7 @@ async function relayEpisodes(request, env, token) {
   let key, target
   try {
     key = await playerKey(env)
-    target = await openMedia(token,key,session,'episodes')
+    target = await openMedia(token,key,session,'episodes',env)
   } catch { return reply({error:'La sesión de la serie venció.'},403) }
   try {
     const data = JSON.parse(await providerText(await fetchCatalogApi(target.url)))
