@@ -33,7 +33,9 @@ test('Web and TV validate the same provider before granting access',async t=>{
       const action=endpoint.searchParams.get('action')
       if(action?.endsWith('_categories'))return Response.json([{category_id:'1',category_name:'Demo'}])
       if(action==='get_series_info')return Response.json({episodes:{1:[{id:22,title:'Capítulo',episode_num:1,container_extension:'mp4'}]}})
-      return Response.json([{category_id:'1',name:'Demo',stream_id:15,series_id:11,container_extension:'mp4'}])
+      const rows=[{category_id:'1',name:'Demo',stream_id:15,series_id:11,container_extension:'mp4'}]
+      if(action==='get_live_streams')rows.push({...rows[0],stream_id:16,direct_source:'/live/16.ts'},{...rows[0],stream_id:17,direct_source:'/live/17.ts?token=secret'})
+      return Response.json(rows)
     }
     calls++
     assert.equal(url.origin,'http://provider-one.example.org:8080')
@@ -86,6 +88,21 @@ test('Web and TV validate the same provider before granting access',async t=>{
     const body=await res.text()
     assert.match(body,/Demo/)
     assert.doesNotMatch(body,/password=/)
+    if(section==='live'||section==='movie'){
+      const path=body.split('\n').find(line=>line.startsWith('/reproductor/media/'))+'?formato=directo'
+      assert.equal((await request(path)).status,403)
+      assert.equal((await fetchList(path)).status,204)
+      if(section==='live'){
+        const paths=body.split('\n').filter(line=>line.startsWith('/reproductor/media/'))
+        const direct=await fetchList(paths[1]+'?formato=directo')
+        assert.equal((await fetchList(paths[2]+'?formato=directo')).status,204)
+        assert.equal(direct.status,200)
+        assert.deepEqual(await direct.json(),{base:servers[0].url,id:'16'})
+        const page=await request('/reproductor/')
+        assert.ok(page.headers.get('content-security-policy').includes(servers[0].url))
+        assert.ok((await page.text()).includes('live-route'))
+      }
+    }
     if(section==='series'){
       const path=body.split('\n').find(line=>line.startsWith('/reproductor/episodios/'))
       assert.ok(path)
@@ -104,4 +121,29 @@ test('Web and TV validate the same provider before granting access',async t=>{
   servers.push({id:'c',name:'Private',url:'http://private.example.org'})
   assert.equal((await web('valid+&',(await list())[1].id)).status,503)
   assert.equal(calls,11)
+})
+
+test('Direct TV falls back to the sealed VPS URL after a browser rejection',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const {runInNewContext}=await import('node:vm')
+  const js=readFileSync(new URL('../source/dist/client/reproductor/player.js',import.meta.url),'utf8')
+  const urls=[]
+  let onError
+  const engine={Events:{ERROR:'error'},isSupported:()=>true,createPlayer({url}){
+    urls.push(url)
+    return {on(_,cb){onError=cb},attachMediaElement(){},load(){},destroy(){}}
+  }}
+  const context={URL,AbortSignal,location:{protocol:'http:'},window:{mpegts:engine},video:{},
+    $:()=>({}),message(){},setTimeout(){},requestPlayback(){},playbackAttempt:0,
+    resetPlaybackEngine(){context.playbackAttempt++},active:{kind:'live'},transport:null,playbackTimer:0,
+    fetch:async()=>Response.json({base:'http://media.example.org',id:'15'})}
+  const source=js.slice(js.indexOf('async function tryDirect'),js.indexOf('async function clear()'))
+  await runInNewContext(source+`
+    tryDirect(active,new URL('http://webplayer.imperiumtvhd.com/reproductor/media/live/token.ts'),['original-ts'])
+  `,context)
+  assert.equal(urls[0],'http://media.example.org/live/15.ts')
+  const reject=onError
+  reject('network','cors',{code:0})
+  reject('network','late',{code:403})
+  assert.deepEqual(urls.slice(1),['http://webplayer.imperiumtvhd.com/reproductor/media/live/token.ts?formato=original-ts'])
 })
