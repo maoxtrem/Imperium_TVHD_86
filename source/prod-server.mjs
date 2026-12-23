@@ -10,10 +10,12 @@ import {adminOr401} from '../production/security.mjs'
 const port=Number(process.env.PORT||8787)
 const root=path.resolve(import.meta.dirname,'..')
 const clientDir=path.resolve(import.meta.dirname,'dist/client')
-const apk=path.resolve(root,'android/Imperium_TVHD_87.apk')
+// The signed artifact and its advertised release always use the same version code.
+const releaseCode=87
+const apk=path.resolve(root,'android/Imperium_TVHD_'+releaseCode+'.apk')
 const assets={async fetch(request){
   const url=new URL(request.url)
-  if(url.pathname==='/vs_vps.apk')return new Response(request.method==='HEAD'?null:fs.createReadStream(apk),{headers:{'Content-Type':'application/vnd.android.package-archive','Content-Disposition':'attachment; filename="vs_vps.apk"','Cache-Control':'no-store'}})
+  if(url.pathname==='/vs_vps.apk')return new Response(request.method==='HEAD'?null:fs.createReadStream(apk),{headers:{'X-Imperium-Version-Code':String(releaseCode),'Content-Length':String(fs.statSync(apk).size),'Content-Type':'application/vnd.android.package-archive','Content-Disposition':'attachment; filename="vs_vps.apk"','Cache-Control':'no-store'}})
   const relative=decodeURIComponent(url.pathname).replace(/^\/+/,''),file=path.resolve(clientDir,relative)
   if(!file.startsWith(clientDir+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return new Response(null,{status:404})
   const types={'.html':'text/html;charset=utf-8','.js':'text/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp','.txt':'text/plain;charset=utf-8'}

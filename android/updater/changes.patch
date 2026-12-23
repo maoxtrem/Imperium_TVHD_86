@@ -1,0 +1,76 @@
+--- a/android/smali/classes5/com/ibopro/ultra/MainActivity.smali
++++ b/android/smali/classes5/com/ibopro/ultra/MainActivity.smali
+@@ -1064,17 +1064,8 @@
+ 
+     if-ne v0, v3, :cond_73
+ 
+-    invoke-static/range {p0 .. p0}, Lcom/ibopro/ultra/Server;->root(Landroid/content/Context;)Ljava/lang/String;
+-
+-    move-result-object v6
+-
+-    invoke-static {v6}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;
+-
+-    move-result-object v7
+-
+-    invoke-virtual {v5, v7}, Landroid/content/Intent;->setData(Landroid/net/Uri;)Landroid/content/Intent;
+-
+-    goto/16 :goto_9b
++    invoke-static {p0}, Lcom/ibopro/ultra/Updates;->manual(Landroid/app/Activity;)V
++    return-void
+ 
+     :cond_73
+     iget-object v6, p0, Lcom/ibopro/ultra/MainActivity;->media:Ljava/lang/String;
+--- a/android/smali/classes8/com/ibopro/ultra/Server.smali
++++ b/android/smali/classes8/com/ibopro/ultra/Server.smali
+@@ -126,6 +126,7 @@
+     .registers 2
+ 
+     .line 48
++    invoke-static {p0}, Lcom/ibopro/ultra/Updates;->auto(Landroid/app/Activity;)V
+     invoke-static {p0}, Lcom/ibopro/ultra/Server;->root(Landroid/content/Context;)Ljava/lang/String;
+ 
+     move-result-object v0
+@@ -411,13 +412,19 @@
+ 
+     const-string v0, "origin"
+ 
+-    const-string v1, ""
++    const-string v1, "https://panel.imperiumtvhd.com"
+ 
+     invoke-interface {p0, v0, v1}, Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+ 
+     move-result-object p0
+ 
++    if-eqz p0, :default_panel
++    invoke-virtual {p0}, Ljava/lang/String;->length()I
++    move-result v0
++    if-eqz v0, :default_panel
+     return-object p0
++    :default_panel
++    return-object v1
+ .end method
+ 
+ .method public static show(Landroid/app/Activity;)V
+@@ -574,7 +581,7 @@
+ 
+     invoke-virtual {v9, v4}, Landroid/widget/EditText;->setHintTextColor(I)V
+ 
+-    const-string v4, "https://panel.tudominio.com"
++    const-string v4, "https://panel.imperiumtvhd.com"
+ 
+     invoke-virtual {v9, v4}, Landroid/widget/EditText;->setHint(Ljava/lang/CharSequence;)V
+ 
+--- a/android/assets/tv.html
++++ b/android/assets/tv.html
+@@ -2240,10 +2240,7 @@
+     cmd(9);
+   });
+   row(tr("Actualizar listas, servicios y tema", "Refresh playlists, services and theme"), tr("Recargar ›", "Reload ›"), () => cmd(11));
+-  row(tr("Actualizar aplicación", "Update application"), tr("Abrir descarga oficial ›", "Open download page ›"), () => {
+-    external = true;
+-    cmd(24);
+-  });
++  row(tr("Buscar actualizaciones", "Check for updates"), tr("Versión 87 ›", "Version 87 ›"), () => cmd(24));
+   confirmRow(tr("Restablecer preferencias", "Reset preferences"), () => {
+     prefs = { pin: prefs.pin };
+     savePrefs();
