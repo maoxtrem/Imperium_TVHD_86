@@ -509,6 +509,30 @@ function requestPlayback(item, attempt) {
   })
 }
 
+async function tryDirect(item,source,formats){
+  const attempt=playbackAttempt
+  const current=()=>active===item&&attempt===playbackAttempt
+  message('Conectando directamente al canal…')
+  try {
+    const endpoint=new URL(source)
+    endpoint.searchParams.set('formato','directo')
+    const res=await fetch(endpoint,{cache:'no-store',signal:AbortSignal.timeout(4000)})
+    if(res.status===200&&res.type!=='opaque'){
+      const {base,id}=await res.json()
+      if(!current())return
+      if(/^https?:\/\//.test(base)&&/^\d+$/.test(id)){
+        const direct=new URL('/live/'+id+'.ts',base)
+        if(direct.origin!==base)throw Error('Origen no válido')
+        if(location.protocol==='http:'||direct.protocol==='https:'){
+          startStream(item,source,['direct-ts',...formats],0,direct)
+          return
+        }
+      }
+    }
+  }catch{}
+  if(current())startStream(item,source,formats)
+}
+
 function play(item, retry = false) {
   if (active === item && !retry) return expandPlayer()
   stop()
@@ -534,15 +558,16 @@ function play(item, retry = false) {
   const formats = live
     ? (hlsSource ? ['original-hls','ts','legacy-ts'] : tsSource ? ['original-ts','hls','legacy-ts'] : ['original-ts','ts','hls'])
     : hlsSource ? ['original-hls'] : tsSource ? ['original-ts','native'] : ['native']
+  if(live&&$('live-route')?.value==='direct'&&window.mpegts?.isSupported())return tryDirect(item,url,formats)
   startStream(item, url, formats)
 }
 
-function startStream(item, source, formats, index = 0) {
+function startStream(item, source, formats, index = 0, direct = null) {
   resetPlaybackEngine()
   const attempt = playbackAttempt
   const mode = formats[index]
   const url = new URL(source)
-  if (mode !== 'native') url.searchParams.set('formato', mode)
+  if (!direct && mode !== 'native') url.searchParams.set('formato', mode)
   const isHls = mode.endsWith('hls')
   const isTs = mode.endsWith('ts')
   const current = () => active === item && playbackAttempt === attempt
@@ -573,8 +598,8 @@ function startStream(item, source, formats, index = 0) {
     resetPlaybackEngine()
     playbackFailed(messages[status] || 'No se pudo reproducir ' + target + suffix + '. Reintenta o selecciona otro título.')
   }
-  message(isTs ? 'Probando el formato MPEG-TS…' : 'Conectando con la señal…')
-  playbackTimer = setTimeout(() => { if (current() && video.readyState < 2) fail(504) }, 42000)
+  message(direct?'Conexión directa al canal…':isTs ? 'Probando el formato MPEG-TS…' : 'Conectando con la señal…')
+  playbackTimer = setTimeout(() => { if (current() && video.readyState < 2) fail(504) }, direct?9000:42000)
   if (isHls && !video.canPlayType('application/vnd.apple.mpegurl') && window.Hls?.isSupported()) {
     hls = new Hls({
       manifestLoadPolicy:{default:{
@@ -602,13 +627,15 @@ function startStream(item, source, formats, index = 0) {
       fail()
       return
     }
-    transport = engine.createPlayer({type:'mpegts', isLive:item.kind === 'live', url:url.href}, {
+    try {
+    transport = engine.createPlayer({type:'mpegts', isLive:item.kind === 'live', url:(direct||url).href, cors:true, withCredentials:false}, {
       enableStashBuffer:false, enableWorker:false
     })
     transport.on(engine.Events.ERROR, (_type, _detail, info) => fail(info?.code))
     transport.attachMediaElement(video)
     transport.load()
-    requestPlayback(item, attempt)
+    if(current())requestPlayback(item, attempt)
+    }catch{fail()}
     return
   }
   nativeFailure = fail
@@ -686,6 +713,7 @@ async function accessAccount(credentials, signal) {
     }
   }
   if (!entries.length) throw lastError || new Error('Tu cuenta no tiene canales para reproducir.')
+  signal.throwIfAborted()
   setCatalog(entries)
   message(errors ? 'No fue posible abrir todas las listas asignadas.' :
     skipped ? skipped.toLocaleString('es') + ' señales de orígenes no habilitados se omitieron.' : '')
