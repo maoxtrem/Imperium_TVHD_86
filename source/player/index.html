@@ -10,7 +10,7 @@
 <script src="/reproductor/hls.min.js" defer></script>
 <script src="/reproductor/mpegts.js?v=1.8.0" defer></script>
 <script src="/reproductor/lines.js?v=5" defer></script>
-<script src="/reproductor/player.js?v=16" defer></script>
+<script src="/reproductor/player.js?v=17" defer></script>
 </head>
 <body>
 <header class="top">
@@ -40,7 +40,9 @@
       <label>TV en vivo<select id="live-route">
         <option value="relay">Servidor de Imperium</option>
         <option value="direct">Directa para señales públicas con respaldo de Imperium</option>
+        <option value="personal">Directa con mi cuenta y respaldo de Imperium</option>
       </select></label>
+      <small id="route-warning" hidden>Solo en dispositivos personales. La URL de vídeo incluirá tu usuario y contraseña. Con HTTP viajan sin cifrar. El proveedor verá tu IP.</small>
       <button class="primary">Iniciar sesión</button>
     </form>
   </section>
