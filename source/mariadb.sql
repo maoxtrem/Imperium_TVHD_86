@@ -11,8 +11,12 @@ CREATE TABLE IF NOT EXISTS panel_records (
   kind VARCHAR(32) NOT NULL,
   data LONGTEXT NOT NULL,
   mac_key VARCHAR(64) AS (NULLIF(JSON_UNQUOTE(JSON_EXTRACT(data, '$.mac')), '')) STORED,
-  UNIQUE KEY unique_user_mac (kind, mac_key)
+  KEY panel_mac_lookup (kind, mac_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Existing MariaDB installations: keep lookup performance and allow several accounts per MAC.
+ALTER TABLE panel_records ADD INDEX IF NOT EXISTS panel_mac_lookup (kind, mac_key),
+ DROP INDEX IF EXISTS unique_user_mac;
 
 CREATE TABLE IF NOT EXISTS web_login_limits (
   id VARCHAR(191) PRIMARY KEY,
