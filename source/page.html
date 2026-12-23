@@ -4,6 +4,12 @@
 dialog.mac{width:740px;max-height:94dvh;padding:22px 26px}dialog h2{margin:0 0 12px}.extract{padding:15px;background:#10151d;border-radius:12px;margin:10px 0 18px;border:1px solid #344052}.extract label{color:var(--gold);font-weight:650}.pair{display:flex;align-items:stretch;gap:0;margin:6px 0 9px}.pair input{margin:0;min-width:0;border-radius:8px 0 0 8px}.pair button{border-radius:0 8px 8px 0}#extract{background:#087964;font-weight:650}#closeForm{font-size:22px;padding:2px 10px;margin-bottom:12px}.formgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 18px}.wide{grid-column:1/-1}.formgrid label{min-width:0}dialog input,dialog select{background:#292f39;color:#fff}dialog input::placeholder{color:#aab3c3}dialog button.blue[type=submit]{background:#216eb9;color:white}@media(max-width:610px){.formgrid{display:block}dialog.mac{padding:15px}.extract{padding:10px}}
 .demo-form fieldset{margin:.7rem 0 1rem;padding:0;border:0;min-width:0}.demo-form [hidden]{display:none!important}
 .demo-actions{justify-content:flex-start;gap:.8rem;flex-wrap:wrap}.demo-actions output{color:#f7d58a}.demo-actions output[data-error]{color:#ffaaa3}.demo-list-status small{display:block;margin:.4rem 0}
+.panel-links{display:flex;flex-wrap:wrap;gap:10px}
+.panel-links a{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+.panel-links .web-link{color:var(--gold);border-color:var(--gold);font-weight:600}
+.panel-links .web-link:hover{background:#372c1b}
+.panel-links a:focus-visible{outline:3px solid white;outline-offset:3px}
+@media(max-width:500px){.panel-links{width:100%}.panel-links a{flex:1;padding:10px 6px;font-size:14px}}
 </style>
 <style>
 .dash-metrics,.dash-grid{display:grid;gap:1rem;margin-bottom:1rem}
@@ -25,7 +31,7 @@ dialog.mac{width:740px;max-height:94dvh;padding:22px 26px}dialog h2{margin:0 0 1
 @media(max-width:450px){.dash-split{grid-template-columns:1fr}.dash-ring{width:78px}.dash-row{grid-template-columns:minmax(90px,1fr) minmax(38px,.9fr) auto}}
 </style>
 <aside><img src="/reproductor/imperium-logo.png" alt="Imperium TVHD"><nav></nav></aside>
-<main><header class="bar"><button id="menu">☰ Menú</button><small>Imperium TVHD &nbsp; / &nbsp; Panel de pruebas</small><a href="https://panel.imperiumtvhd.com/vs_vps.apk" class="gold">↓ Descargar APK</a></header><p id="status"></p><div class="bar"><h1></h1><div id="tools"></div></div>
+<main><header class="bar"><button id="menu">☰ Menú</button><small>Imperium TVHD &nbsp; / &nbsp; Panel de pruebas</small><div class="panel-links"><a class="web-link" href="http://webplayer.imperiumtvhd.com/reproductor/" target="_blank" rel="noopener noreferrer">▶ Web Player</a><a href="https://panel.imperiumtvhd.com/vs_vps.apk" class="gold">↓ Descargar APK</a></div></header><p id="status"></p><div class="bar"><h1></h1><div id="tools"></div></div>
 <div id="content"></div><div id="trials" hidden><p>Este código vincula el navegador. Para Android usa Activar TV.</p>
 <section><form id="create"><h2>1. Crear código</h2><label>Nombre de prueba<input name="name" value="Sala TV" required maxlength="48"></label><label>Duración<select name="hours"><option value="24">24 horas</option><option value="168">7 días</option><option value="1">1 hora</option></select></label><button>Generar código</button></form>
 <form id="activate"><h2>2. Vincular navegador</h2><label>Código de prueba<input name="code" placeholder="Código de 12 caracteres" required maxlength="12" autocomplete="off"></label><small id="device"></small><output id="result" aria-live="polite"></output><button>Activar prueba</button></form></section>
@@ -449,7 +455,7 @@ function render(){
  if(tab===15){showTV();return}
  if(tab!==4&&prefs.tvSyncPending){$('#tools').innerHTML='<button type="button" id="retry-settings">Sincronizar ajustes con la TV</button>';$('#retry-settings').onclick=async()=>{try{const state=await sync({action:'settingsSync'});$('#status').textContent=state.warning||'Ajustes sincronizados'}catch(e){$('#status').textContent=e.message}}}
  if([18,19,20].includes(tab)){extraView();return}
- if(tab===22){host.innerHTML='<article><h2>Administración privada</h2><p>El administrador del VPS debe proteger el acceso al panel. La descarga y la conexión de Android son públicas.</p><a href="https://panel.imperiumtvhd.com/vs_vps.apk">Ver descarga</a></article>';return}
+ if(tab===22){host.innerHTML='<article><h2>Administración privada</h2><p>El administrador del VPS debe proteger el acceso al panel. La descarga y la conexión de Android son públicas.</p></article>';host.querySelector('article').append($('header .panel-links').cloneNode(true));return}
  if(tab===2)return
  if(tab===14){renderVersions();return}
  if(specs[tab]){
