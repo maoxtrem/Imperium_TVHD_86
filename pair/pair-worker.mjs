@@ -54,10 +54,8 @@ async function service(req,env){
  if(services.length>1)choices.unshift({id:'auto',label:'Automático por usuario · Cambiar',notice:'Si es tu primer acceso, puedes elegir el servicio. Algunos proveedores usan HTTP sin cifrar.'})
  const {urls}=await android(null,env,id)
  const saved=urls.filter(x=>x.url!==root+'prueba.m3u')
- const dates=JSON.parse((await db.prepare('SELECT config FROM tv_settings WHERE id=3').first())?.config||env.INITIAL_EXPIRIES||'[]')
- const match=dates.find(x=>x.mac===mac)
- const date=match?.until?.slice(0,10)||(row.mode==='live'?new Date(row.expires).toISOString().slice(0,10):'')
- const expiry=date?'Usuario · Vence '+date.split('-').reverse().join('/'):(saved.length?'Lista guardada':row.mode==='demo'?'Demo · '+new Date(row.expires).toISOString().slice(0,10).split('-').reverse().join('/'):'Sin vincular')
+ const date=row.mode==='live'&&row.expires>Date.now()?new Date(row.expires).toISOString().slice(0,10):''
+ const expiry=saved.length>1?saved.length+' listas disponibles':date?'Usuario · Vence '+date.split('-').reverse().join('/'):(saved.length?'Lista guardada':row.mode==='demo'?'Demo · '+new Date(row.expires).toISOString().slice(0,10).split('-').reverse().join('/'):'Sin vincular')
  const sources=body.homeVersion==='58'?await Promise.all(saved.map(async x=>({name:x.name||'Imperium TVHD',url:x.url,key:hex(await digest(env.PAIR_SECRET+'|home|'+device+'|'+x.url)).slice(0,32)}))):undefined
  return json({sources,loginTheme:/^theme_[0-2]$/.test(cfg.loginTheme)?cfg.loginTheme:'theme_0',tvTheme:/^theme_([0-9]|1[0-6])$/.test(cfg.tvTheme)?cfg.tvTheme:'theme_1',agenda:[cfg.sport,cfg.agenda].filter(Boolean).join(' · ')||'Sin eventos publicados. Puedes consultar los canales deportivos de tu lista.',display:deviceLabel+'    ·    '+expiry,expiry,summary:saved.length?'Mis listas · '+saved.map(x=>x.name).join(' / '):'Entra en Listas para vincular tu TV',welcome:[cfg.title,cfg.welcome,cfg.subject,cfg.message].filter(Boolean).join(' · ')||'Imperium TVHD',services:choices})
  }
@@ -68,8 +66,16 @@ async function service(req,env){
  if(!server)return json({error:auto?'Selecciona tu servicio y vuelve a iniciar sesión.':'Servicio cambiado. Actualiza los servidores.'})
  const check=await verifyProvider(server,user,password)
  if(!check.valid)return json({error:check.error})
- const k='tv-'+(await digest(device+'|'+server.id)).slice(0,16).reduce((s,n,i)=>s+([4,6,8,10].includes(i)?'-':'')+n.toString(16).padStart(2,'0'),'')
- const entry={id:k,name:server.name,type:'xc',is_protected:'0',server:server.id,origin:server.url,url:server.url.replace(/\/+$/,'')+'/get.php?username='+encodeURIComponent(user)+'&password='+encodeURIComponent(password)+'&type=m3u_plus&output=ts'}
+ // Use the account as part of the key. Reuse the old key only for its original owner.
+ const tvKey=async value=>'tv-'+(await digest(value)).slice(0,16).reduce((s,n,i)=>s+([4,6,8,10].includes(i)?'-':'')+n.toString(16).padStart(2,'0'),'')
+ const legacy=await tvKey(device+'|'+server.id)
+ const previous=await db.prepare('SELECT payload FROM tv_lists WHERE device=? AND id=?').bind(device,legacy).first()
+ let k=await tvKey(JSON.stringify([device,server.id,user]))
+ if(previous?.payload){
+ const old=await crypt(env.PAIR_SECRET,row.mac+legacy,previous.payload,true)
+ if(old.server===server.id&&new URL(old.url).searchParams.get('username')===user)k=legacy
+ }
+ const entry={id:k,until:check.until,name:server.name,type:'xc',is_protected:'0',server:server.id,origin:server.url,url:server.url.replace(/\/+$/,'')+'/get.php?username='+encodeURIComponent(user)+'&password='+encodeURIComponent(password)+'&type=m3u_plus&output=ts'}
  const val=await crypt(env.PAIR_SECRET,row.mac+k,entry)
  await env.DB.prepare('INSERT OR REPLACE INTO tv_lists(device,id,payload) VALUES(?,?,?)').bind(device,k,val).run()
  await recordLogin(db,'tv',row.mac,user,server.id,check.until)
@@ -421,6 +427,37 @@ async function lists(req,env,remove){
  }catch{return json({},400)}
 }
 async function settings(db){return JSON.parse((await db.prepare('SELECT config FROM tv_settings WHERE id=1').first())?.config||'{}')}
+// Accept the original single encrypted playlist and upgrade only on a successful write.
+async function assignments(secret,mac,row){
+ if(row.mode!=='live'||!row.payload)return []
+ const value=await crypt(secret,mac,row.payload,true)
+ return value.assignments||[{client:row.client,expires:row.expires,starts:0,playlist:value}]
+}
+async function changeAssignments(env,mac,body){
+ const {op,client,expires,playlist,proof,starts=0}=body
+ const db=env.DB
+ for(let attempt=0;attempt<4;attempt++){
+ const row=await db.prepare('SELECT proof,client,mode,expires,payload,revision FROM devices WHERE mac=?').bind(mac).first()
+ if(!row)return json(op==='live'?{error:'Abre la aplicación en el televisor.'}:{ok:true,linked:false})
+ if(op==='live'&&row.proof!==proof)return json({error:'La clave del equipo no coincide.'})
+ const entries=await assignments(env.PAIR_SECRET,mac,row)
+ const index=entries.findIndex(e=>e.client===client)
+ if(index<0&&op!=='live')return json({ok:true,linked:false})
+ if(op==='remove')entries.splice(index,1)
+ else{
+ if(!client||!playlist?.url||!Number.isFinite(expires)||!Number.isFinite(starts))return json({error:'Lista inválida'})
+ const entry={client,expires,starts,playlist:{...playlist,id:'panel-'+client}}
+ if(index<0)entries.push(entry)
+ else entries[index]=entry
+ }
+ const value=entries.length?await crypt(env.PAIR_SECRET,mac,{assignments:entries}):null
+ const until=Math.max(0,...entries.map(e=>e.expires))
+ const write=await db.prepare('UPDATE devices SET mode=?,expires=?,payload=?,client=?,revision=revision+1 WHERE mac=? AND revision=?')
+ .bind(value?'live':'pending',until,value,entries[0]?.client||null,mac,row.revision).run()
+ if(write.meta.changes)return json({ok:true,linked:op!=='remove'})
+ }
+ return json({error:'El equipo cambió durante la operación. Intenta nuevamente.'})
+}
 async function android(req,env,directId){
  const db=env.DB,secret=env.PAIR_SECRET,now=Date.now()
  if(!secret||!db)return json({error:'Servicio sin configurar'},503)
@@ -434,21 +471,32 @@ async function android(req,env,directId){
  const mac=('02'+device.slice(0,10)).toUpperCase().match(/../g).join(':')
  const proof=String(100000+(parseInt(device.slice(10,20),16)%900000))
  await db.prepare('INSERT INTO devices(mac,device,proof,seen) VALUES(?,?,?,?) ON CONFLICT(device) DO UPDATE SET seen=excluded.seen').bind(mac,device,proof,now).run()
- const row=await db.prepare('SELECT mode,expires,payload FROM devices WHERE device=?').bind(device).first()
+ const row=await db.prepare('SELECT mode,expires,payload,client FROM devices WHERE device=?').bind(device).first()
  const cfg=await settings(db)
  const demo=row.mode==='demo'&&validDemoLink(cfg.demoPlaylist)?await demoWindow(db,device,row,now):null
  const enabled=row.mode==='demo'?Boolean(demo&&demo.expires_at>now):row.expires>now&&row.mode!=='pending'
  const urls=[]
  if(enabled&&row.mode==='demo')urls.push({id:'imperium-demo',name:'Imperium TVHD Demo',url:await demoSource(env,device,cfg),type:'m3u',is_protected:'1'})
- if(enabled&&row.mode==='live'&&row.payload)urls.push(await crypt(secret,mac,row.payload,true))
+ if(enabled&&row.mode==='live'){
+ for(const entry of await assignments(secret,mac,row)){
+ if(entry.expires>now&&(!entry.starts||entry.starts<=now)&&!urls.some(u=>u.url===entry.playlist.url))urls.push(entry.playlist)
+ }
+ }
  const own=(await db.prepare('SELECT id,payload FROM tv_lists WHERE device=? ORDER BY rowid').bind(device).all()).results
  const services=await catalog(env)
  for(const item of own){
  const x=await crypt(secret,mac+item.id,item.payload,true)
  if(x.server){
+ if(x.until&&x.until<=now)continue
+ delete x.until
  const found=services.find(s=>s.id===x.server&&s.url===x.origin)
  if(!found)continue
- x.name=found.name;delete x.server;delete x.origin
+ x.name=found.name
+ if(own.length>1){
+ const account=new URL(x.url).searchParams.get('username')
+ if(account)x.name+=' · '+account
+ }
+ delete x.server;delete x.origin
  }
  if(!urls.some(u=>u.url===x.url))urls.push(x)
  }
@@ -461,7 +509,7 @@ async function manage(req,env){
  const secret=env.PAIR_SECRET,db=env.DB
  if(!secret||!req.headers.has('X-Imperium')||hex(await digest(req.headers.get('X-Imperium')))!==hex(await digest(secret)))return json({},403)
  const body=await req.json()
- const {op,mac,proof,client,expires,playlist,config}=body
+ const {op,mac,proof,client,config}=body
  if(op==='webProviders'||op==='webVerify'){
   const servers=await catalog(env)
   const choices=await Promise.all(servers.map(async server=>({id:await providerId(server),name:server.name,url:server.url})))
@@ -500,39 +548,37 @@ async function manage(req,env){
  return json(await demoInventory(env,saved.demoPlaylist))
  }
  if(op==='list'){
- const rows=(await db.prepare('SELECT mac,seen,mode,expires,client FROM devices WHERE seen>? OR mode!=? ORDER BY seen DESC LIMIT 200').bind(Date.now()-86400000,'pending').all()).results
+ const rows=(await db.prepare('SELECT mac,seen,mode,expires,client,payload FROM devices WHERE seen>? OR mode!=? ORDER BY seen DESC LIMIT 200').bind(Date.now()-86400000,'pending').all()).results
+ for(const row of rows){
+ row.clients=(await assignments(secret,row.mac,row)).map(e=>e.client)
+ delete row.payload
+ }
  return json({rows})
  }
- if(op==='remove'&&typeof client==='string'){
- await db.prepare("UPDATE devices SET mode='pending',expires=0,payload=NULL,client=NULL WHERE client=?").bind(client).run();return json({ok:true})
+ if(op==='remove'&&!mac&&client){
+ const old=await db.prepare('SELECT mac FROM devices WHERE client=?').bind(client).first()
+ return old?changeAssignments(env,old.mac,body):json({ok:true,linked:false})
  }
- const row=await db.prepare('SELECT proof,client,device,mode,expires FROM devices WHERE mac=?').bind(mac).first()
- if(!row&&op==='sync')return json({ok:true,linked:false})
+ if(['live','sync','remove'].includes(op))return mac&&client?changeAssignments(env,mac,body):json({error:'Falta la MAC o el usuario.'})
+ const row=await db.prepare('SELECT proof,client,device,mode,expires,revision FROM devices WHERE mac=?').bind(mac).first()
  if(!row)return json({error:'Vuelve a abrir la aplicación en el televisor.'})
  if(op==='revoke'){
- await db.prepare("UPDATE devices SET mode='pending',expires=0,payload=NULL,client=NULL WHERE mac=?").bind(mac).run()
+ await db.prepare("UPDATE devices SET mode='pending',expires=0,payload=NULL,client=NULL,revision=revision+1 WHERE mac=?").bind(mac).run()
  return json({ok:true})
  }
- if(op==='sync'&&(!client||row.client!==client))return json({ok:true,linked:false})
- if(op!=='sync'&&row.proof!==proof)return json({error:'La clave del equipo no coincide.'})
- if(!['sync','live','demo'].includes(op))return json({},400)
- const demo=op==='demo'
- if(!demo&&(!client||!playlist?.url||!Number.isFinite(expires)))return json({error:'Lista inválida'})
+ if(op!=='demo')return json({},400)
+ if(row.proof!==proof)return json({error:'La clave del equipo no coincide.'})
  const now=Date.now()
- if(demo&&row.mode==='live'&&row.expires>now)return json({error:'El dispositivo ya tiene un servicio activo.'})
- if(demo){
+ if(row.mode==='live'&&row.expires>now)return json({error:'El dispositivo ya tiene un servicio activo.'})
  const cfg=await settings(db)
  if(!validDemoLink(cfg.demoPlaylist))return json({error:await unavailableDemo(db,row.device,row,now)})
  if(await hasExpiredDemo(db,row.device,row,now))return json({error:demoExpired})
  const problem=await demoCatalogProblem(env,cfg.demoPlaylist)
  if(problem)return json({error:problem})
- }
- const window=demo?await demoWindow(db,row.device,row,now):null
- if(window&&window.expires_at<=now)return json({error:demoExpired})
- const until=window?window.expires_at:expires
- const value=demo?null:await crypt(secret,mac,playlist)
- await db.prepare('UPDATE devices SET mode=?,expires=?,payload=?,client=? WHERE mac=?').bind(demo?'demo':'live',until,value,demo?null:client,mac).run()
- return json(demo?{ok:true}:{ok:true,linked:true})
+ const window=await demoWindow(db,row.device,row,now)
+ if(window.expires_at<=now)return json({error:demoExpired})
+ const write=await db.prepare("UPDATE devices SET mode='demo',expires=?,payload=NULL,client=NULL,revision=revision+1 WHERE mac=? AND revision=?").bind(window.expires_at,mac,row.revision).run()
+ return json(write.meta.changes?{ok:true}:{error:'El equipo cambió. Actualiza la página.'})
 }
 export default {async fetch(req,env){
  const url=new URL(req.url)
