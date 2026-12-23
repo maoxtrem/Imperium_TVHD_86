@@ -1,4 +1,4 @@
-import {verifyPublicHost,publicAddress,providerId,verifyProvider} from '../../../pair/public-host.mjs'
+import {verifyPublicHost,publicAddress,providerId,verifyProvider,loginProvider,recordLogin} from '../../../pair/public-host.mjs'
 
 // Read the panel on demand. No process-wide provider list or client-supplied URL.
 async function panelProviders(env) {
