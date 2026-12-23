@@ -531,7 +531,8 @@ async function tryDirect(item,source,formats){
         const direct=new URL('/live/'+path+id+'.ts',base)
         if(direct.origin!==base)throw Error('Origen no válido')
         if(location.protocol==='http:'||direct.protocol==='https:'){
-          startStream(item,source,['direct-ts',...formats],0,direct)
+          const routes=window.Hls?.isSupported()?['direct-hls','direct-ts']:['direct-ts']
+          startStream(item,source,[...routes,...formats],0,direct)
           return
         }
       }
@@ -563,9 +564,9 @@ function play(item, retry = false) {
   const hlsSource = /\.m3u8$/i.test(url.pathname)
   const tsSource = /\.ts$/i.test(url.pathname)
   const formats = live
-    ? (hlsSource ? ['original-hls','ts','legacy-ts'] : tsSource ? ['original-ts','hls','legacy-ts'] : ['original-ts','ts','hls'])
+    ? (hlsSource ? ['original-hls','ts','legacy-ts'] : tsSource ? ['hls','original-ts','legacy-ts'] : ['hls','original-ts','ts'])
     : hlsSource ? ['original-hls'] : tsSource ? ['original-ts','native'] : ['native']
-  if(live&&($('live-route')?.value==='direct'||personalStream)&&window.mpegts?.isSupported())return tryDirect(item,url,formats)
+  if(live&&($('live-route')?.value==='direct'||personalStream)&&(window.mpegts?.isSupported()||window.Hls?.isSupported()))return tryDirect(item,url,formats)
   startStream(item, url, formats)
 }
 
@@ -573,20 +574,21 @@ function startStream(item, source, formats, index = 0, direct = null) {
   resetPlaybackEngine()
   const attempt = playbackAttempt
   const mode = formats[index]
-  const url = new URL(source)
+  const url = new URL(direct||source)
+  if(mode==='direct-hls')url.pathname=url.pathname.replace(/\.ts$/i,'.m3u8')
   if (!direct && mode !== 'native') url.searchParams.set('formato', mode)
   const isHls = mode.endsWith('hls')
   const isTs = mode.endsWith('ts')
   const current = () => active === item && playbackAttempt === attempt
   const fail = (status, upstreamStatus) => {
     if (!current()) return
-    if (Number(status) === 403) {
+    if (!direct && Number(status) === 403) {
       playbackFailed('La sesión de video terminó. Cierra sesión y vuelve a entrar.')
       return
     }
     const target = item.kind === 'movie' ? 'la película' : item.kind === 'series' ? 'el episodio' : 'el canal'
     if (index + 1 < formats.length) {
-      startStream(item, source, formats, index + 1)
+      startStream(item, source, formats, index + 1, formats[index+1].startsWith('direct-')?direct:null)
       return
     }
     if (Number(status) === 424) {
@@ -605,14 +607,14 @@ function startStream(item, source, formats, index = 0, direct = null) {
     resetPlaybackEngine()
     playbackFailed(messages[status] || 'No se pudo reproducir ' + target + suffix + '. Reintenta o selecciona otro título.')
   }
-  message(direct?'Conexión directa al canal…':isTs ? 'Probando el formato MPEG-TS…' : 'Conectando con la señal…')
+  message((direct?'Conexión directa · ':'')+(isHls?'Abriendo HLS…':isTs?'Abriendo MPEG-TS…':'Conectando con la señal…'))
   playbackTimer = setTimeout(() => { if (current() && video.readyState < 2) fail(504) }, direct?9000:42000)
-  if (isHls && !video.canPlayType('application/vnd.apple.mpegurl') && window.Hls?.isSupported()) {
+  if (isHls && (direct||!video.canPlayType('application/vnd.apple.mpegurl')) && window.Hls?.isSupported()) {
     hls = new Hls({
       manifestLoadPolicy:{default:{
         ...Hls.DefaultConfig.manifestLoadPolicy.default,
-        maxTimeToFirstByteMs:37000,
-        maxLoadTimeMs:40000
+        maxTimeToFirstByteMs:direct?6500:37000,
+        maxLoadTimeMs:direct?8500:40000
       }}
     })
     hls.on(Hls.Events.ERROR, (_event, detail) => {
@@ -635,7 +637,7 @@ function startStream(item, source, formats, index = 0, direct = null) {
       return
     }
     try {
-    transport = engine.createPlayer({type:'mpegts', isLive:item.kind === 'live', url:(direct||url).href, cors:true, withCredentials:false}, {
+    transport = engine.createPlayer({type:'mpegts', isLive:item.kind === 'live', url:url.href, cors:true, withCredentials:false}, {
       enableStashBuffer:false, enableWorker:false
     })
     transport.on(engine.Events.ERROR, (_type, _detail, info) => fail(info?.code))
