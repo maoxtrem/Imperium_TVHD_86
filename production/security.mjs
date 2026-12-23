@@ -13,7 +13,8 @@ export function requireAdmin(request){
   if(split<1)return false
   const user=decoded.slice(0,split),password=decoded.slice(split+1)
   if(user!==expectedUser)return false
-  const parts=process.env.ADMIN_PASSWORD_HASH.split('$')
+  const encodedHash=process.env.ADMIN_PASSWORD_HASH
+  const parts=encodedHash.includes('$')?encodedHash.split('$'):encodedHash.split(':')
   if(parts.length!==6||parts[0]!=='scrypt')return false
   const [,n,r,p,salt,stored]=parts
   try{

@@ -33,6 +33,7 @@ function normalize(value) {
 function mariaSql(sql) {
   let converted = sql
     .replace(/\browid\b/gi, 'id')
+    .replace(/INSERT INTO panel_records VALUES\s*\(/i, 'INSERT INTO panel_records (id, kind, data) VALUES(')
     .replace(/FROM trials ORDER BY id/gi, 'FROM trials ORDER BY code')
     .replace(/json_extract\(([^,]+),\s*('[^']+')\)/gi, 'JSON_UNQUOTE(JSON_EXTRACT($1, $2))')
     .replace(/json_patch\(/gi, 'JSON_MERGE_PATCH(')
