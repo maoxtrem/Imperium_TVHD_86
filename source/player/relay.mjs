@@ -1,16 +1,20 @@
 import {verifyPublicHost,publicAddress,providerId,verifyProvider,loginProvider,recordLogin} from '../../../pair/public-host.mjs'
 
 // Read the panel on demand. No process-wide provider list or client-supplied URL.
+function validWebAgent(value){
+  return typeof value==='string'&&/^[\x20-\x7e]{0,200}$/.test(value)
+}
+
 async function panelProviders(env) {
   const {results}=await env.DB.prepare("SELECT id,data FROM panel_records WHERE kind='dns' ORDER BY rowid").all()
   const entries=[]
   for(const row of results){
     try{
-      const {url,name}=JSON.parse(row.data)
+      const {url,name,webAgent}=JSON.parse(row.data)
       if(!validDNS(url)||!name?.trim())continue
       const base=mediaDestination(url.trim())
       if((base.hostname.startsWith('[')||/^\d+(?:\.\d+){3}$/.test(base.hostname))&&!publicAddress(base.hostname))continue
-      entries.push({id:row.id,name:name.trim(),url:url.trim().replace(/\/+$/,''),origin:base.origin})
+      entries.push({id:row.id,webAgent:validWebAgent(webAgent)?webAgent.trim():'',name:name.trim(),url:url.trim().replace(/\/+$/,''),origin:base.origin})
     }catch{continue}
   }
   return entries
@@ -80,13 +84,14 @@ async function openMedia(token, key, session, scope = 'media', env) {
   return {url:scope === 'catalog' || scope === 'episodes' ? allowedUpstream(url) : mediaDestination(url), expires}
 }
 
-async function providerFetch(input, {signal, range, cdn = false} = {}) {
+async function providerFetch(input, {signal, range, cdn = false, env} = {}) {
   let url = cdn ? mediaDestination(input) : allowedUpstream(input)
   const headers = new Headers({
     'User-Agent':'Imperium TVHD Web',
     'Accept':cdn ? 'video/*,audio/*,application/vnd.apple.mpegurl,*/*;q=0.8' : '*/*'
   })
   if (range && /^bytes=(?:\d+-\d*|-\d+)$/.test(range)) headers.set('Range', range)
+  const providers=env?(await panelProviders(env)).sort((a,b)=>b.url.length-a.url.length):[]
   const originCookies = new Map()
   for (let step = 0; step < 4; step++) {
     {
@@ -94,6 +99,13 @@ async function providerFetch(input, {signal, range, cdn = false} = {}) {
       catch { throw Object.assign(new Error('El CDN no pudo verificarse.'), {relayStatus:421}) }
     }
     const requestHeaders = new Headers(headers)
+    // Resolve again after redirects so the configured value stays on its own DNS.
+    const provider=providers.find(s=>{
+      if(s.origin!==url.origin)return false
+      const prefix=new URL(s.url).pathname.replace(/\/+$/,'')
+      return url.pathname===prefix||url.pathname.startsWith(prefix+'/')
+    })
+    if(provider?.webAgent)requestHeaders.set('User-Agent',provider.webAgent)
     // Keep temporary cookies from the media service scoped to their exact origin.
     const cookies = originCookies.get(url.origin)
     if (cookies) {
@@ -217,8 +229,8 @@ async function relayCatalog(request, env, token) {
   const timer = setTimeout(() => controller.abort(), 20000)
   try {
     const section = new URL(request.url).searchParams.get('seccion')
-    if (Object.hasOwn(sections, section)) return await xtreamSection(request,target,key,readPlayerSession(request),section)
-    const {response,url} = await providerFetch(target.url, {signal:controller.signal})
+    if (Object.hasOwn(sections, section)) return await xtreamSection(request,target,key,readPlayerSession(request),section,env)
+    const {response,url} = await providerFetch(target.url, {env,signal:controller.signal})
     clearTimeout(timer)
     if (!response.ok) {
       await response.body?.cancel()
@@ -281,7 +293,7 @@ async function relayMedia(request, env, token) {
     if (canonical && ['ts','hls','legacy-ts'].includes(mode) && await registeredOrigin(env,upstream.origin)) {
       upstream.pathname = mode === 'legacy-ts' ? canonical.replace(/\/live\/(?=[^/]+\/[^/]+\/\d+$)/i,'/') : canonical + (mode === 'hls' ? '.m3u8' : '.ts')
     }
-    const {response,url} = await providerFetch(upstream, {signal:controller.signal,range:request.headers.get('Range'),cdn:true})
+    const {response,url} = await providerFetch(upstream, {env,signal:controller.signal,range:request.headers.get('Range'),cdn:true})
     if (!response.ok) {
       await response.body?.cancel()
       const status = [401,403].includes(response.status) ? 424
