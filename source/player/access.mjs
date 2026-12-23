@@ -33,8 +33,8 @@ async function samePassword(secret, id, key, candidate) {
 }
 
 async function webProviders(env) {
-  const {choices}=await bridge(env,{op:'webProviders'})
-  return choices.filter(item=>playerOrigins.has(new URL(item.url).origin))
+  const providers=await panelProviders(env)
+  return Promise.all(providers.map(async item=>({...item,id:await providerId(item)})))
 }
 
 async function providerOptions(env) {
@@ -97,14 +97,14 @@ export async function playerAccess(request, env) {
       const service=credentials.service
       const server=(await webProviders(env)).find(item=>item.id===service)
       if (!server) return reply({error:'Servicio no disponible. Actualiza la página.'},400)
-      const {result}=await bridge(env,{op:'webVerify',service,username:username.trim(),password})
+      const result=await verifyProvider(server,username.trim(),password)
       if (!result?.valid) return reply({error:result?.error||'Proveedor no disponible.'},result?.denied?401:503)
       const link=allowedUpstream(providerUrl(server.url,username.trim(),password))
       const session=urlEncodeBytes(crypto.getRandomValues(new Uint8Array(24)))
       const expires=Math.min(result.until||Infinity,now+maximumPlaybackAge)
       const token=await sealMedia(link,expires,await playerKey(env),session,'catalog')
       return Response.json({lists:[{name:server.name,url:token}]},{headers:{
-        'Cache-Control':'no-store','Set-Cookie':sessionCookie(session,maximumPlaybackAge/1000)
+        'Cache-Control':'no-store','Set-Cookie':sessionCookie(request, session,maximumPlaybackAge/1000)
       }})
     }
 
@@ -134,7 +134,7 @@ export async function playerAccess(request, env) {
       if (!base) continue
       const link = providerUrl(base, user.username, password)
       const name = user.name || 'Mi lista'
-      if (!playerOrigins.has(new URL(link).origin)) {
+      if (!await registeredOrigin(env,new URL(link).origin)) {
         unsupported = true
         continue
       }
@@ -144,7 +144,7 @@ export async function playerAccess(request, env) {
     }
     if (lists.length) return Response.json({lists}, {headers:{
       'Cache-Control':'no-store',
-      'Set-Cookie':sessionCookie(session, maximumPlaybackAge / 1000)
+      'Set-Cookie':sessionCookie(request, session, maximumPlaybackAge / 1000)
     }})
     if (unsupported) return reply({error:'El servidor asignado a esta cuenta aún no está habilitado para el reproductor Imperium.'}, 403)
     if (inactive) return reply({error:'Tu cuenta está fuera de vigencia. Contacta al administrador.'}, 403)
@@ -159,17 +159,24 @@ function parsePanelDate(value) {
   return Date.parse(/(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : value + (value.includes('T') ? 'Z' : 'T00:00:00Z'))
 }
 
-function sessionCookie(value, age) {
-  return 'imperium_player=' + value + '; Path=/reproductor; HttpOnly; Secure; SameSite=Strict; Max-Age=' + age
+function sessionCookie(request, value, age) {
+  const url=new URL(request.url)
+  const httpPlayer=url.protocol==='http:' && url.hostname==='webplayer.imperiumtvhd.com'
+  const name=httpPlayer?'imperium_player_http':'imperium_player'
+  return name+'='+value+'; Path=/reproductor; HttpOnly'+(httpPlayer?'':'; Secure')+'; SameSite=Strict; Max-Age='+age
 }
 
 function readPlayerSession(request) {
-  return request.headers.get('Cookie')?.match(/(?:^|;\s*)imperium_player=([A-Za-z0-9_-]{32})(?:;|$)/)?.[1]
+  const url=new URL(request.url)
+  const name=url.protocol==='http:' && url.hostname==='webplayer.imperiumtvhd.com'?'imperium_player_http':'imperium_player'
+  const cookie=request.headers.get('Cookie')?.split(';').map(v=>v.trim()).find(v=>v.startsWith(name+'='))
+  const value=cookie?.slice(name.length+1)
+  return value && /^[A-Za-z0-9_-]{32}$/.test(value)?value:undefined
 }
 
 function endPlayerSession(request) {
   if (request.method !== 'POST' || request.headers.get('Origin') !== new URL(request.url).origin) {
     return new Response(null,{status:403})
   }
-  return new Response(null,{status:204,headers:{'Cache-Control':'no-store','Set-Cookie':sessionCookie('',0)}})
+  return new Response(null,{status:204,headers:{'Cache-Control':'no-store','Set-Cookie':sessionCookie(request, '',0)}})
 }
