@@ -1,15 +1,29 @@
-// Explicit upstream origins. The public panel cannot expand this allowlist.
-const playerOrigins = new Set([
-  'http://imperium-tv.us:8080',
-  'https://imperium-tv.us:8080',
-  'https://imperium-tv.us'
-])
+import {verifyPublicHost,publicAddress,providerId,verifyProvider} from '../../../pair/public-host.mjs'
+
+// Read the panel on demand. No process-wide provider list or client-supplied URL.
+async function panelProviders(env) {
+  const {results}=await env.DB.prepare("SELECT id,data FROM panel_records WHERE kind='dns' ORDER BY rowid").all()
+  const entries=[]
+  for(const row of results){
+    try{
+      const {url,name}=JSON.parse(row.data)
+      if(!validDNS(url)||!name?.trim())continue
+      const base=mediaDestination(url.trim())
+      if((base.hostname.startsWith('[')||/^\d+(?:\.\d+){3}$/.test(base.hostname))&&!publicAddress(base.hostname))continue
+      entries.push({id:row.id,name:name.trim(),url:url.trim().replace(/\/+$/,''),origin:base.origin})
+    }catch{continue}
+  }
+  return entries
+}
+async function registeredOrigin(env,origin){
+  return (await panelProviders(env)).some(item=>item.origin===origin)
+}
 const maxManifestBytes = 4 * 1024 * 1024
 const maximumPlaybackAge = 6 * 60 * 60 * 1000
 
 function allowedUpstream(value, base) {
   const url = new URL(value, base)
-  if (!playerOrigins.has(url.origin) || url.username || url.password || url.href.length > 4096) {
+  if ((!['http:','https:'].includes(url.protocol) || (base && url.origin!==new URL(base).origin)) || url.username || url.password || url.href.length > 4096) {
     throw new Error('El enlace apunta a un servidor de video sin configurar.')
   }
   url.hash = ''
@@ -27,60 +41,6 @@ function mediaDestination(value, base) {
   }
   url.hash = ''
   return url
-}
-
-function publicAddress(address) {
-  const ip = address.replace(/^\[|\]$/g,'').toLowerCase()
-  if (ip.includes(':')) {
-    return /^[23][0-9a-f]{3}:/.test(ip) && !/^(?:2001:(?:0|db8|10|20):|2002:|3fff:)/.test(ip)
-  }
-  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)) return false
-  const [a,b,c,d] = ip.split('.').map(Number)
-  return [a,b,c,d].every(value=>value<=255) &&
-    ![0,10,127].includes(a) && a < 224 && !(a === 169 && b === 254) && !(a === 100 && b >= 64 && b <= 127) && !(a === 172 && b >= 16 && b <= 31) &&
-    !(a === 192 && (b === 168 || b === 0 || (b === 88 && c === 99))) &&
-    !(a === 198 && (b === 18 || b === 19 || b === 51 && c === 100)) &&
-    !(a === 203 && b === 0 && c === 113)
-}
-
-const publicHosts = new Map()
-const dnsChecks = new Map()
-async function verifyPublicHost(url, signal) {
-  if (playerOrigins.has(url.origin)) return
-  const host = url.hostname
-  if (host.startsWith('[') || /^\d+(?:\.\d+){3}$/.test(host)) {
-    if (!publicAddress(host)) throw new Error('Destino de red reservado.')
-    return
-  }
-  if ((publicHosts.get(host) || 0) > Date.now()) return
-  let check = dnsChecks.get(host)
-  if (!check) {
-    check = resolvePublicHost(host)
-    dnsChecks.set(host,check)
-  }
-  try {
-    await check
-    signal?.throwIfAborted()
-  } finally {
-    if (dnsChecks.get(host) === check) dnsChecks.delete(host)
-  }
-}
-
-async function resolvePublicHost(host) {
-  const signal = AbortSignal.timeout(12000)
-  const result = await Promise.all(['A','AAAA'].map(async type => {
-    const dns = new URL('https://cloudflare-dns.com/dns-query')
-    dns.search = new URLSearchParams({name:host,type}).toString()
-    const response = await fetch(dns.href,{headers:{Accept:'application/dns-json'},redirect:'manual',signal})
-    if (!response.ok) throw new Error('No se pudo verificar el CDN.')
-    const data = await response.json()
-    if (data.Status !== 0 && data.Status !== 3) throw new Error('No se pudo verificar el CDN.')
-    return (data.Answer || []).filter(row=>row.type===1 || row.type===28).map(row=>row.data)
-  }))
-  const addresses = result.flat()
-  if (!addresses.length || !addresses.every(publicAddress)) throw new Error('El CDN no tiene una dirección pública.')
-  if (publicHosts.size >= 128) publicHosts.clear()
-  publicHosts.set(host,Date.now()+30000)
 }
 
 async function playerKey(env) {
@@ -109,13 +69,14 @@ async function sealMedia(url, expires, key, session, scope = 'media') {
     (match ? '.' + match[1].toLowerCase() : '')
 }
 
-async function openMedia(token, key, session, scope = 'media') {
+async function openMedia(token, key, session, scope = 'media', env) {
   const match = token.match(/^([\w-]{16})\.([\w-]{20,8192})(?:\.[a-z0-9]{2,5})?$/)
   if (!match) throw new Error('Enlace inválido.')
   const decrypted = await crypto.subtle.decrypt({name:'AES-GCM', iv:urlDecodeBytes(match[1])}, key, urlDecodeBytes(match[2]))
   const [url, expires, tokenScope, tokenSession] = JSON.parse(new TextDecoder().decode(decrypted))
   if (!session || tokenScope !== scope || tokenSession !== session) throw new Error('Enlace inválido.')
   if (!(Date.now() < expires)) throw new Error('La sesión de video venció. Vuelve a iniciar sesión.')
+  if ((scope==='catalog'||scope==='episodes')&&!await registeredOrigin(env,new URL(url).origin))throw Error('Servicio retirado.')
   return {url:scope === 'catalog' || scope === 'episodes' ? allowedUpstream(url) : mediaDestination(url), expires}
 }
 
@@ -128,7 +89,7 @@ async function providerFetch(input, {signal, range, cdn = false} = {}) {
   if (range && /^bytes=(?:\d+-\d*|-\d+)$/.test(range)) headers.set('Range', range)
   const originCookies = new Map()
   for (let step = 0; step < 4; step++) {
-    if (cdn) {
+    {
       try { await verifyPublicHost(url,signal) }
       catch { throw Object.assign(new Error('El CDN no pudo verificarse.'), {relayStatus:421}) }
     }
@@ -248,7 +209,7 @@ async function relayCatalog(request, env, token) {
   let target
   try {
     key = await playerKey(env)
-    target = await openMedia(token, key, readPlayerSession(request), 'catalog')
+    target = await openMedia(token, key, readPlayerSession(request), 'catalog', env)
   } catch {
     return fail('La sesión de la lista venció. Vuelve a iniciar sesión.',403)
   }
@@ -300,7 +261,7 @@ async function relayMedia(request, env, token) {
     const live = upstream.pathname.match(/^(.*\/live\/[^/]+\/[^/]+\/\d+)(?:\.(?:ts|m3u8))?$/i)
     const shortLive = upstream.pathname.match(/^(\/[^/]+\/[^/]+\/\d+)(?:\.(?:ts|m3u8))?$/i)
     const canonical = live?.[1] || (shortLive && '/live' + shortLive[1])
-    if (canonical && playerOrigins.has(upstream.origin) && ['ts','hls','legacy-ts'].includes(mode)) {
+    if (canonical && ['ts','hls','legacy-ts'].includes(mode) && await registeredOrigin(env,upstream.origin)) {
       upstream.pathname = mode === 'legacy-ts' ? canonical.replace(/\/live\/(?=[^/]+\/[^/]+\/\d+$)/i,'/') : canonical + (mode === 'hls' ? '.m3u8' : '.ts')
     }
     const {response,url} = await providerFetch(upstream, {signal:controller.signal,range:request.headers.get('Range'),cdn:true})
