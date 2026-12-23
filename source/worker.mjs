@@ -328,6 +328,8 @@ export default {async fetch(req,env,ctx){
  delete data.demoClear
  }
  if(kind==='dns'){
+ if(data.webAgent!=null&&!validWebAgent(data.webAgent))return fail('El User-Agent admite hasta 200 caracteres ASCII sin saltos de línea.')
+ data.webAgent=(data.webAgent||'').trim()
  if(typeof data.name!=='string'||!data.name.trim())return fail('Indica el nombre del servidor.')
  if(typeof data.url!=='string'||!validDNS(data.url.trim())||/\/(get|player_api|live_connections)\.php/i.test(data.url))return fail('Indica la dirección base HTTP o HTTPS del servidor.')
  data.name=data.name.trim()
