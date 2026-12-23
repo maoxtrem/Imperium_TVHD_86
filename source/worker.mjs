@@ -28,7 +28,7 @@ async function assign(env,client,user,op,proof){
  if(expires<=Date.now())throw Error('Renueva el vencimiento antes de activar.')
  if(user.from&&Date.parse(user.from+'T00:00:00Z')>Date.now())throw Error('La fecha de inicio del servicio aún no ha llegado.')
  }
- return bridge(env,{op,mac:user.mac,proof,client,expires,playlist:{id:'1',name:user.name,type:'xc',url,is_protected:String(user.protect)}})
+ return bridge(env,{op,mac:user.mac,proof,client,expires,starts:user.from?Date.parse(user.from+'T00:00:00Z'):0,playlist:{id:'panel-'+client,name:user.name,type:'xc',url,is_protected:String(user.protect)}})
 }
 async function settingsForTV(env,data){
  const config=Object.fromEntries(['sport','agenda','tvTheme','loginTheme','message','subject','title','welcome','url','version'].map(k=>[k,data[k]]))
@@ -277,6 +277,14 @@ export default {async fetch(req,env,ctx){
  const mac=data.mac.toUpperCase().replace(/[:-]/g,'')
  if(!/^[0-9A-F]+$/.test(mac)||mac.length!==Number(prefs.length||12))return fail('Revisa la longitud y los caracteres de la MAC.')
  data.mac=mac.match(/.{1,2}/g).join(':')
+ data.username=String(data.username||'').trim()
+ delete data.autoLogin
+ delete data.lastSeen
+ const sameMac=(await db.prepare("SELECT id,data FROM panel_records WHERE kind='user' AND json_extract(data,'$.mac')=?").bind(data.mac).all()).results
+ if(sameMac.some(r=>{
+   const other=JSON.parse(r.data)
+   return r.id!==key&&other.username===data.username&&(other.dns||other.direct)===(data.dns||data.direct)
+ }))return fail('Esta cuenta ya está guardada para esa MAC y servidor. Edita la lista existente.')
  if(data.dns&&!(await db.prepare("SELECT id FROM panel_records WHERE kind='dns' AND id=?").bind(data.dns).first()))return fail('Selecciona un servidor válido.')
  if(data.from&&data.from>data.until.slice(0,10))return fail('El inicio debe ser anterior al vencimiento.')
  if(!data.name.trim()||!Number.isFinite(Date.parse(data.until)))return fail('Revisa el título y la fecha.')
@@ -335,7 +343,15 @@ export default {async fetch(req,env,ctx){
  data.name=data.name.trim()
  data.url=data.url.trim().replace(/\/+$/,'')
  }
- try{await db.prepare('INSERT INTO panel_records VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data WHERE kind=excluded.kind').bind(key,kind,JSON.stringify(data)).run()}catch(e){if(String(e).includes('UNIQUE'))return fail('Esta MAC ya está registrada.');throw e}
+ try{
+ if(kind==='user'){
+ if(oldMac&&oldMac!==data.mac){
+ try{await bridge(env,{op:'remove',client:key,mac:oldMac})}
+ catch{return fail('No se pudo desvincular la MAC anterior. No se cambió el usuario.')}
+ }
+ if(id)await db.prepare("UPDATE panel_records SET data=? WHERE id=? AND kind='user'").bind(JSON.stringify(data),key).run()
+ else await db.prepare('INSERT INTO panel_records (id,kind,data) VALUES(?,?,?)').bind(key,kind,JSON.stringify(data)).run()
+ }else await db.prepare('INSERT INTO panel_records VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data WHERE kind=excluded.kind').bind(key,kind,JSON.stringify(data)).run()}catch(e){if(String(e).includes('UNIQUE'))return fail('Esta MAC ya está registrada.');throw e}
  if(kind==='settings'){
  try{await syncPanelSettings(env,data)}
  catch{
@@ -357,7 +373,6 @@ export default {async fetch(req,env,ctx){
  }
  if(kind==='user'){
  try{
- if(oldMac&&oldMac!==data.mac)await bridge(env,{op:'remove',client:key})
  const result=await assign(env,key,data,pairCode?'live':'sync',pairCode)
  tvLink=result.linked?'active':'pending'
  if(tvLink==='pending')warning='Usuario guardado. Vincúlalo con la clave de seis cifras de esa TV.'
@@ -371,8 +386,9 @@ export default {async fetch(req,env,ctx){
  if(action==='delete'){
  if(await db.prepare("SELECT id FROM panel_records WHERE id=? AND kind='user' AND json_extract(data,'$.protect')='1'").bind(id).first())return fail('Desactiva la protección antes de eliminar.')
  if(await db.prepare("SELECT id FROM panel_records WHERE kind='user' AND json_extract(data,'$.dns')=?").bind(id).first())return fail('Este servidor todavía tiene usuarios asignados.')
- if(await db.prepare("SELECT id FROM panel_records WHERE id=? AND kind='user'").bind(id).first()){
- try{await bridge(env,{op:'remove',client:id})}catch{return fail('No se pudo revocar la lista. Inténtalo otra vez.')}
+ const removing=await db.prepare("SELECT data FROM panel_records WHERE id=? AND kind='user'").bind(id).first()
+ if(removing){
+ try{await bridge(env,{op:'remove',client:id,mac:JSON.parse(removing.data).mac})}catch{return fail('No se pudo revocar la lista. Inténtalo otra vez.')}
  }
  const deletingDNS=await db.prepare("SELECT id FROM panel_records WHERE id=? AND kind='dns'").bind(id).first()
  await db.prepare("DELETE FROM panel_records WHERE id=? AND kind!='settings'").bind(id).run()
