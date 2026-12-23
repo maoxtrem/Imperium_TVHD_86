@@ -698,7 +698,7 @@ async function loadProviders() {
     const {services}=await response.json()
     if(!response.ok||!Array.isArray(services)) throw Error()
     select.replaceChildren()
-    if(services.length>1)select.add(new Option('Selecciona tu proveedor','choose'))
+    if(services.length>1)select.add(new Option('Automático por usuario'+(services.some(s=>s.insecure)?' · Puede usar HTTP':''),'auto'))
     for(const item of services)select.add(new Option(item.name+(item.insecure?' · HTTP sin cifrar':''),item.id))
   } catch {
     select.replaceChildren()
@@ -712,7 +712,7 @@ loadProviders()
 $('account-form').addEventListener('submit', event => {
   event.preventDefault()
   const service=$('provider').value
-  if($('provider').disabled||service==='choose'){
+  if($('provider').disabled){
     message('Espera a que carguen los servicios y selecciona tu proveedor.')
     $('provider').focus()
     return
