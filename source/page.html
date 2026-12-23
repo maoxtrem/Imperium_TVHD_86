@@ -118,7 +118,7 @@ function parseM3U(value){
 function edit(x={}){
  const dns=tab===1,existing=servers.find(s=>s.id===x.dns)
  const vals={from:'',until:'',protect:'1',...x}
- const serverFields=fields({name:'Nombre del servidor',url:'DNS (HTTP o HTTPS)|url'},vals)
+ const serverFields=fields({name:'Nombre del servidor',url:'DNS (HTTP o HTTPS)|url'},vals)+`<label>User-Agent del Web Player (opcional)<input name="webAgent" maxlength="200" placeholder="Imperium TVHD Web" value="${esc(x.webAgent)}"></label><small>Solo para las solicitudes del catálogo y vídeo desde el VPS. Usa el valor indicado por tu proveedor.</small>`
  const form=`<div class="extract"><label for="m3u">Extractor M3U</label><div class="pair"><input type="password" autocomplete="off" id="m3u" placeholder="Pega el enlace M3U"><button type="button" id="extract">Extraer</button></div><small id="feedback" role="status">El enlace se procesa en este navegador.</small></div>
  <div class="formgrid">
  ${fields({mac:'Dirección MAC',protect:'Proteger esta lista|select'},vals)}
