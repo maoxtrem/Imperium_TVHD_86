@@ -72,13 +72,15 @@ test('Web and TV validate the same provider before granting access',async t=>{
   assert.equal(calls,10)
   assert.match(success.headers.get('set-cookie'),/; Secure;/)
   origin='http://webplayer.imperiumtvhd.com'
-  const login=await web('valid+&')
+  const login=await request('/reproductor/acceso',{username:'test',password:'valid+&',service,personal:true})
   const cookie=login.headers.get('set-cookie')
   assert.match(cookie,/^imperium_player_http=.*HttpOnly; SameSite=Strict/)
   assert.doesNotMatch(cookie,/Secure/)
   const logout=await request('/reproductor/salir',{})
   assert.match(logout.headers.get('set-cookie'),/^imperium_player_http=.*Max-Age=0/)
-  const link=(await login.json()).lists[0].url
+  const [selected]=(await login.json()).lists
+  assert.equal(selected.directOrigin,servers[0].url)
+  const link=selected.url
   const getCatalog=()=>site.fetch(new Request(origin+link,{headers:{cookie:cookie.split(';')[0]}}),env,{})
   const list=async()=> (await (await request('/reproductor/servicios')).json()).services
   const fetchList=path=>site.fetch(new Request(origin+path,{headers:{cookie:cookie.split(';')[0]}}),env,{})
@@ -93,6 +95,8 @@ test('Web and TV validate the same provider before granting access',async t=>{
       assert.equal((await request(path)).status,403)
       assert.equal((await fetchList(path)).status,204)
       if(section==='live'){
+        const personal=await fetchList(path+'&cuenta=1')
+        assert.deepEqual(await personal.json(),{id:'15',base:servers[0].url,account:true})
         const paths=body.split('\n').filter(line=>line.startsWith('/reproductor/media/'))
         const direct=await fetchList(paths[1]+'?formato=directo')
         assert.equal((await fetchList(paths[2]+'?formato=directo')).status,204)
@@ -134,10 +138,10 @@ test('Direct TV falls back to the sealed VPS URL after a browser rejection',asyn
     return {on(_,cb){onError=cb},attachMediaElement(){},load(){},destroy(){}}
   }}
   const context={URL,AbortSignal,location:{protocol:'http:'},window:{mpegts:engine},video:{},
-    $:()=>({}),message(){},setTimeout(){},requestPlayback(){},playbackAttempt:0,
+    $:()=>({addEventListener(){}}),message(){},setTimeout(){},requestPlayback(){},playbackAttempt:0,
     resetPlaybackEngine(){context.playbackAttempt++},active:{kind:'live'},transport:null,playbackTimer:0,
     fetch:async()=>Response.json({base:'http://media.example.org',id:'15'})}
-  const source=js.slice(js.indexOf('async function tryDirect'),js.indexOf('async function clear()'))
+  const source=js.slice(js.indexOf('let personalStream'),js.indexOf('async function clear()'))
   await runInNewContext(source+`
     tryDirect(active,new URL('http://webplayer.imperiumtvhd.com/reproductor/media/live/token.ts'),['original-ts'])
   `,context)
@@ -146,4 +150,14 @@ test('Direct TV falls back to the sealed VPS URL after a browser rejection',asyn
   reject('network','cors',{code:0})
   reject('network','late',{code:403})
   assert.deepEqual(urls.slice(1),['http://webplayer.imperiumtvhd.com/reproductor/media/live/token.ts?formato=original-ts'])
+
+  context.fetch=async()=>Response.json({base:'http://media.example.org',id:'15',account:true})
+  await runInNewContext(`
+    personalStream={origin:'http://media.example.org',path:'demo/a%2Fb/'}
+    tryDirect(active,new URL('http://webplayer.imperiumtvhd.com/reproductor/media/live/token.ts'),['original-ts'])
+  `,context)
+  assert.equal(urls.at(-1),'http://media.example.org/live/demo/a%2Fb/15.ts')
+  context.fetch=async()=>Response.json({base:'http://other.example.org',id:'15',account:true})
+  await runInNewContext("tryDirect(active,new URL('http://webplayer.imperiumtvhd.com/reproductor/media/live/token.ts'),['original-ts'])",context)
+  assert.equal(urls.at(-1),urls[1])
 })
