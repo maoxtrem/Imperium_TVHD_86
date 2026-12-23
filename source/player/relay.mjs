@@ -241,17 +241,20 @@ async function relayCatalog(request, env, token) {
   }
 }
 
-// Allow only a public numeric channel path on a registered origin.
+// Direct routes return only the configured origin and numeric channel ID.
 // Never return an authenticated Xtream path, query, redirect or opaque token.
 async function directLive(request,env,target,headers){
   const unavailable=()=>new Response(null,{status:204,headers})
   const url=target.url
+  const personal=new URL(request.url).searchParams.get('cuenta')==='1'
   const match=url.pathname.match(/^\/live\/(\d{1,12})\.ts$/)
+    ||(personal&&url.pathname.match(/^\/live\/[^/]+\/[^/]+\/(\d{1,12})\.ts$/))
   if(request.method!=='GET'||!match||url.search||url.username||url.password)return unavailable()
   if(new URL(request.url).protocol==='https:'&&url.protocol!=='https:')return unavailable()
   if(!await registeredOrigin(env,url.origin))return unavailable()
   try{await verifyPublicHost(url,request.signal)}catch{return unavailable()}
-  return Response.json({base:url.origin,id:match[1]},{headers})
+  const account=url.pathname!=='/live/'+match[1]+'.ts'
+  return Response.json({base:url.origin,id:match[1],...(account?{account:true}:{})},{headers})
 }
 
 async function relayMedia(request, env, token) {
