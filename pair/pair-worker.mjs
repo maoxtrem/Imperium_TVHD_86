@@ -588,6 +588,6 @@ export default {async fetch(req,env){
  if(req.method==='POST'&&['/api/update_playlist.php','/api/delete_playlist.php'].includes(url.pathname))return lists(req,env,url.pathname.includes('delete'))
  if(req.method==='POST'&&url.pathname==='/pair')return manage(req,env)
  if(url.pathname==='/prueba.m3u')return new Response('#EXTM3U\n#EXTINF:-1 group-title="Imperium",Imperium TVHD Demo\n'+root+'prueba.mp4\n',{headers:{'Content-Type':'audio/x-mpegurl'}})
- if(['GET','HEAD'].includes(req.method) && (url.hostname==='apk.imperiumtvhd.com' && url.pathname==='/' || ['/fire.apk','/vs_vps.apk','/86'].includes(url.pathname)))return Response.redirect('https://panel.imperiumtvhd.com/vs_vps.apk',302)
+ if(['GET','HEAD'].includes(req.method) && (url.hostname==='apk.imperiumtvhd.com' && url.pathname==='/' || ['/fire.apk','/vs_vps.apk','/88','/86'].includes(url.pathname)))return Response.redirect('https://panel.imperiumtvhd.com/vs_vps.apk',302)
  return new Response(null,{status:404})
 }}

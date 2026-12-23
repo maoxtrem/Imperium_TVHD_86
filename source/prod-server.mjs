@@ -12,8 +12,7 @@ const port=Number(process.env.PORT||8787)
 const root=path.resolve(import.meta.dirname,'..')
 const clientDir=path.resolve(import.meta.dirname,'dist/client')
 // The signed artifact and its advertised release always use the same version code.
-const releaseCode=88
-const apk=path.resolve(root,'android/Imperium_TVHD_'+releaseCode+'.apk')
+import {releaseCode,apk} from '../android/release.mjs'
 const assets={async fetch(request){
   const url=new URL(request.url)
   if(url.pathname==='/vs_vps.apk')return new Response(request.method==='HEAD'?null:fs.createReadStream(apk),{headers:{'X-Imperium-Version-Code':String(releaseCode),'Content-Length':String(fs.statSync(apk).size),'Content-Type':'application/vnd.android.package-archive','Content-Disposition':'attachment; filename="vs_vps.apk"','Cache-Control':'no-store'}})
@@ -34,4 +33,4 @@ http.createServer(async(incoming,outgoing)=>{try{
   const response=await site.fetch(new Request(url,init),envFor(incoming),{})
   const responseHeaders=Object.fromEntries(response.headers),cookies=response.headers.getSetCookie?.();if(cookies?.length)responseHeaders['set-cookie']=cookies
   outgoing.writeHead(response.status,responseHeaders);if(incoming.method==='HEAD'||!response.body)return outgoing.end();Readable.fromWeb(response.body).pipe(outgoing)
-}catch(error){console.error(error);if(!outgoing.headersSent)outgoing.writeHead(500,{'content-type':'application/json'});outgoing.end(JSON.stringify({error:'Server error.'}))}}).listen(port,'0.0.0.0',()=>console.log(`Imperium TVHD 86 listening on :${port}`))
+}catch(error){console.error(error);if(!outgoing.headersSent)outgoing.writeHead(500,{'content-type':'application/json'});outgoing.end(JSON.stringify({error:'Server error.'}))}}).listen(port,'0.0.0.0',()=>console.log(`Imperium TVHD ${releaseCode} listening on :${port}`))
