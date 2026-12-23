@@ -241,6 +241,19 @@ async function relayCatalog(request, env, token) {
   }
 }
 
+// Allow only a public numeric channel path on a registered origin.
+// Never return an authenticated Xtream path, query, redirect or opaque token.
+async function directLive(request,env,target,headers){
+  const unavailable=()=>new Response(null,{status:204,headers})
+  const url=target.url
+  const match=url.pathname.match(/^\/live\/(\d{1,12})\.ts$/)
+  if(request.method!=='GET'||!match||url.search||url.username||url.password)return unavailable()
+  if(new URL(request.url).protocol==='https:'&&url.protocol!=='https:')return unavailable()
+  if(!await registeredOrigin(env,url.origin))return unavailable()
+  try{await verifyPublicHost(url,request.signal)}catch{return unavailable()}
+  return Response.json({base:url.origin,id:match[1]},{headers})
+}
+
 async function relayMedia(request, env, token) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, {status:405})
   if (!env.PLAYLIST_KEY) return new Response(null, {status:503})
@@ -257,6 +270,7 @@ async function relayMedia(request, env, token) {
   const timer = setTimeout(() => controller.abort(), 35000)
   try {
     const mode = new URL(request.url).searchParams.get('formato')
+    if(mode==='directo')return await directLive(request,env,target,headers)
     const upstream = new URL(target.url)
     const live = upstream.pathname.match(/^(.*\/live\/[^/]+\/[^/]+\/\d+)(?:\.(?:ts|m3u8))?$/i)
     const shortLive = upstream.pathname.match(/^(\/[^/]+\/[^/]+\/\d+)(?:\.(?:ts|m3u8))?$/i)
