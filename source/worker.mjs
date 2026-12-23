@@ -149,6 +149,13 @@ async function lookupAccountDates(req,env,data){
  }catch{return fail('No se pudieron consultar las fechas con el proveedor. Reintenta o ingrésalas manualmente.')}
 }
 
+async function videoOrigins(env,request){
+ try{
+  const secure=new URL(request.url).protocol==='https:'
+  const origins=(await panelProviders(env)).map(s=>s.origin)
+  return [...new Set(origins.filter(o=>/^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(o)&&(!secure||o.startsWith('https:'))))].join(' ')
+ }catch{return ''}
+}
 export default {async fetch(req,env,ctx){
  const path=new URL(req.url).pathname
 
@@ -194,7 +201,7 @@ export default {async fetch(req,env,ctx){
      'Cache-Control':'no-cache',
      'Referrer-Policy':'no-referrer',
      'X-Content-Type-Options':'nosniff',
-     'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://image.tmdb.org; connect-src 'self'; media-src 'self' blob:; worker-src blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'self'"
+     'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://image.tmdb.org; connect-src 'self' "+await videoOrigins(env,req)+"; media-src 'self' blob:; worker-src blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'self'"
    }})
    :new Response(null,{status:405})
  if(/^\/reproductor\/(player\.(css|js)|lines\.js|hls\.min\.js|hls-LICENSE\.txt|mpegts(?:-LICENSE)?\.(?:js|txt)|imperium\.webp|imperium-(?:logo|favicon)\.png)$/.test(path))
