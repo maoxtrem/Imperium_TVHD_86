@@ -1,4 +1,4 @@
-import {verifyPublicHost,providerId,verifyProvider} from './public-host.mjs'
+import {verifyPublicHost,providerId,verifyProvider,loginProvider,recordLogin} from './public-host.mjs'
 async function catalog(env){
  const row=await env.DB.prepare('SELECT config FROM tv_settings WHERE id=2').first()
  return JSON.parse(row?.config||env.INITIAL_SERVICES||'[]')
@@ -50,7 +50,8 @@ async function service(req,env){
  return r.meta.changes?json({saved:true,playlist:entry.url}):json({error:'Límite de listas alcanzado.'})
  }
  const choices=await Promise.all(services.map(async({name,id,url},i)=>({id:await providerId({id,url}),label:services.length===1?name:name+'   ·   '+(i+1)+'/'+services.length+'   ·   Cambiar',notice:(services.length>1?'Pulsa el nombre para cambiar de servicio. ':'')+(url.startsWith('http:')?'El proveedor usa HTTP sin cifrar.':'Conexión HTTPS al proveedor.')})))
- if(!body.service){
+ if(!body.service&&!body.user){
+ if(services.length>1)choices.unshift({id:'auto',label:'Automático por usuario · Cambiar',notice:'Si es tu primer acceso, puedes elegir el servicio. Algunos proveedores usan HTTP sin cifrar.'})
  const {urls}=await android(null,env,id)
  const saved=urls.filter(x=>x.url!==root+'prueba.m3u')
  const dates=JSON.parse((await db.prepare('SELECT config FROM tv_settings WHERE id=3').first())?.config||env.INITIAL_EXPIRIES||'[]')
@@ -60,16 +61,18 @@ async function service(req,env){
  const sources=body.homeVersion==='58'?await Promise.all(saved.map(async x=>({name:x.name||'Imperium TVHD',url:x.url,key:hex(await digest(env.PAIR_SECRET+'|home|'+device+'|'+x.url)).slice(0,32)}))):undefined
  return json({sources,loginTheme:/^theme_[0-2]$/.test(cfg.loginTheme)?cfg.loginTheme:'theme_0',tvTheme:/^theme_([0-9]|1[0-6])$/.test(cfg.tvTheme)?cfg.tvTheme:'theme_1',agenda:[cfg.sport,cfg.agenda].filter(Boolean).join(' · ')||'Sin eventos publicados. Puedes consultar los canales deportivos de tu lista.',display:deviceLabel+'    ·    '+expiry,expiry,summary:saved.length?'Mis listas · '+saved.map(x=>x.name).join(' / '):'Entra en Listas para vincular tu TV',welcome:[cfg.title,cfg.welcome,cfg.subject,cfg.message].filter(Boolean).join(' · ')||'Imperium TVHD',services:choices})
  }
- const server=services[choices.findIndex(x=>x.id===body.service)]
- if(!server)return json({error:'Servicio cambiado. Actualiza los servidores.'})
  const user=String(body.user||'').trim(),password=String(body.password||'')
  if(!user||!password||user.length>256||password.length>512)return json({error:'Revisa el usuario y la contraseña.'})
+ const auto=!body.service||body.service==='auto'
+ const server=auto?await loginProvider(db,services,user):services[choices.findIndex(x=>x.id===body.service)]
+ if(!server)return json({error:auto?'Selecciona tu servicio y vuelve a iniciar sesión.':'Servicio cambiado. Actualiza los servidores.'})
  const check=await verifyProvider(server,user,password)
  if(!check.valid)return json({error:check.error})
  const k='tv-'+(await digest(device+'|'+server.id)).slice(0,16).reduce((s,n,i)=>s+([4,6,8,10].includes(i)?'-':'')+n.toString(16).padStart(2,'0'),'')
  const entry={id:k,name:server.name,type:'xc',is_protected:'0',server:server.id,origin:server.url,url:server.url.replace(/\/+$/,'')+'/get.php?username='+encodeURIComponent(user)+'&password='+encodeURIComponent(password)+'&type=m3u_plus&output=ts'}
  const val=await crypt(env.PAIR_SECRET,row.mac+k,entry)
  await env.DB.prepare('INSERT OR REPLACE INTO tv_lists(device,id,payload) VALUES(?,?,?)').bind(device,k,val).run()
+ await recordLogin(db,'tv',row.mac,user,server.id,check.until)
  return json({saved:true,playlist:entry.url})
  }catch{return json({error:'No se pudo guardar el acceso. Intenta de nuevo.'})}
 }
