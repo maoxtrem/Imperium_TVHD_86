@@ -233,8 +233,9 @@ function draw(){
  if(!dns)tr.lastChild.style.color=x.until&&x.until<=date(0)?'#ff9388':'#81dfbb'
  const actions=tr.insertCell()
  if(!dns&&x.lastSeen)actions.textContent='Acceso UTC '+x.lastSeen.slice(0,16).replace('T',' ')+' '
- if(!dns&&x.autoLogin)continue
  function btn(t,fn,color){const b=document.createElement('button');b.className=color;b.textContent=t;b.onclick=fn;actions.append(b)}
+ if(!dns&&x.source!=='web')btn('Agregar lista',()=>edit({mac:x.mac}),'blue')
+ if(!dns&&x.autoLogin)continue
  btn('Editar',()=>edit(x),'blue')
  if(!dns)btn('+'+prefs.hours+' h',()=>{const {id,...data}=x;data.until=new Date(Math.max(Date.now(),Date.parse(x.until+'Z'))+prefs.hours*3600000).toISOString().slice(0,16);sync({action:'save',kind:'user',id,data}).catch(e=>alert(e.message))},'blue')
  btn('Eliminar',()=>{if(x.protect==='1')return alert('Desactiva la protección para eliminar este registro.');if(confirm('¿Eliminar '+x.name+'?'))sync({action:'delete',id:x.id}).catch(e=>alert(e.message))},'red')
@@ -256,26 +257,40 @@ async function showTV(){
  const {rows}=await tv({op:'list'})
  target.textContent=rows.length?'':'Sin conexiones recientes. Abre la app actualizada y pulsa Actualizar equipos.'
  for(const row of rows){
- const x=users.find(u=>!u.autoLogin&&u.mac===row.mac)
+ const assigned=users.filter(u=>!u.autoLogin&&u.mac===row.mac)
+ const linked=row.clients||[row.client]
+ const observed=users.filter(u=>u.autoLogin&&u.source==='tv'&&u.mac===row.mac)
+ const pending=assigned.filter(u=>!linked.includes(u.id)).length
  const box=document.createElement('article')
- const status=x&&row.client!==x.id?'Usuario pendiente de vincular':row.mode==='pending'?'Pendiente':row.expires<=Date.now()?'Vencida':row.mode==='demo'?'Demo activa':'Lista activa'
+ const status=pending?pending+' por vincular · '+(assigned.length-pending)+' vinculadas':row.mode==='pending'?(observed.length?'Acceso desde APK':'Pendiente'):row.expires<=Date.now()?'Vencida':row.mode==='demo'?'Demo activa':'Lista activa'
  box.innerHTML='<div class="bar"><code>'+esc(row.mac)+'</code><strong>'+status+'</strong></div><p>Última conexión · '+new Date(row.seen).toLocaleString()+(row.mode!=='pending'?'<br>Vence · '+new Date(row.expires).toLocaleString():'')+'</p><label>Clave del equipo<input maxlength="6" inputmode="numeric" autocomplete="off" placeholder="6 cifras de la TV"></label><div class="bar"></div>'
- if(x){const info=document.createElement('p');info.textContent='Usuario · '+x.name+'   /   DNS · '+(x.direct||servers.find(s=>s.id===x.dns)?.url||'Sin servidor')+'   /   Vence · '+x.until.slice(0,10).split('-').reverse().join('/');box.querySelector('label').before(info)}
  const field=box.querySelector('input'),actions=box.lastElementChild
- function add(label,op){
+ function add(label,op,x){
  const b=document.createElement('button');b.textContent=label;b.className=op==='revoke'?'red':'blue';actions.append(b)
  b.onclick=async()=>{
  if(op==='edit'){edit(x);return}
  if(op==='new'){edit({mac:row.mac});editor.elements.pairCode.value=field.value;return}
  if(op!=='revoke'&&!/^[0-9]{6}$/.test(field.value)){field.focus();alert('Escribe la clave que muestra tu equipo.');return}
- if(op==='revoke'&&!confirm('¿Desvincular este equipo?'))return
+ if(op==='revoke'&&!confirm('¿Desvincular todas las listas del panel de este equipo?'))return
  b.disabled=true
  try{await tv({op,mac:row.mac,proof:field.value,client:x?.id});await showTV();$('#status').textContent='Cambio registrado. Pulsa Abrir mis listas en la TV.'}catch(e){alert(e.message)}finally{b.disabled=false}
  }
  }
  add('Demo '+prefs.hours+' h','demo')
- if(x){add('Editar lista','edit');add('Activar · '+x.name,'live')}else add('Crear usuario MAC','new')
- if(row.mode!=='pending')add('Desvincular','revoke')
+ for(const x of observed){
+ const info=document.createElement('p')
+ info.textContent='Acceso desde APK · '+x.username+' · '+(servers.find(s=>s.id===x.dns)?.name||'')+' · Último acceso '+new Date(x.lastSeen).toLocaleString()
+ actions.append(info)
+ }
+ for(const x of assigned){
+ const info=document.createElement('p')
+ info.textContent=(linked.includes(x.id)?'Vinculada':'Pendiente')+' · '+x.name+' · '+x.username+' · '+(x.direct||servers.find(s=>s.id===x.dns)?.name||'Sin servidor')+' · Vence '+x.until.slice(0,10)
+ actions.append(info)
+ add('Editar · '+x.name,'edit',x)
+ if(!linked.includes(x.id))add('Activar · '+x.name,'live',x)
+ }
+ add(assigned.length?'Agregar otra lista':'Crear usuario MAC','new')
+ if(row.mode!=='pending')add('Desvincular todas las listas del panel','revoke')
  target.append(box)
  }
  }catch(e){target.textContent=e.message}
