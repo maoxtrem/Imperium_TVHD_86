@@ -7,7 +7,7 @@ import pair from '../pair/pair-worker.mjs'
 
 test('Web and TV validate the same provider before granting access',async t=>{
   let saved=0, calls=0
-  const servers=[{name:'Test',id:'test',url:'http://provider-one.example.org:8080'},{name:'Other',id:'other',url:'https://other.invalid'}]
+  const servers=[{name:'Test',id:'test',webAgent:'TestPlayer/18',url:'http://provider-one.example.org:8080'},{name:'Other',id:'other',url:'https://other.invalid'}]
   const DB={prepare(sql){return {
     bind(){return this},
     async first(){
@@ -30,6 +30,9 @@ test('Web and TV validate the same provider before granting access',async t=>{
       const endpoint=new URL(url)
       assert.equal(endpoint.origin,servers[0].url)
       assert.equal(options.redirect,'manual')
+      assert.equal(options.headers.get('User-Agent'),'TestPlayer/18')
+      if(endpoint.pathname.endsWith('/15.m3u8'))return new Response('#EXTM3U\n#EXTINF:5,\npart.ts',{headers:{'Content-Type':'application/vnd.apple.mpegurl'}})
+      if(endpoint.pathname.endsWith('/part.ts'))return new Response('sample',{headers:{'Content-Type':'video/mp2t'}})
       const action=endpoint.searchParams.get('action')
       if(action?.endsWith('_categories'))return Response.json([{category_id:'1',category_name:'Demo'}])
       if(action==='get_series_info')return Response.json({episodes:{1:[{id:22,title:'Capítulo',episode_num:1,container_extension:'mp4'}]}})
@@ -98,6 +101,11 @@ test('Web and TV validate the same provider before granting access',async t=>{
         const personal=await fetchList(path+'&cuenta=1')
         assert.deepEqual(await personal.json(),{id:'15',base:servers[0].url,account:true})
         const paths=body.split('\n').filter(line=>line.startsWith('/reproductor/media/'))
+        const manifest=await fetchList(paths[0]+'?formato=hls')
+        assert.equal(manifest.status,200)
+        const segment=(await manifest.text()).split('\n').at(-1)
+        assert.match(segment,/^\/reproductor\/media\//)
+        assert.equal(await (await fetchList(segment)).text(),'sample')
         const direct=await fetchList(paths[1]+'?formato=directo')
         assert.equal((await fetchList(paths[2]+'?formato=directo')).status,204)
         assert.equal(direct.status,200)
@@ -159,5 +167,26 @@ test('Direct TV falls back to the sealed VPS URL after a browser rejection',asyn
   assert.equal(urls.at(-1),'http://media.example.org/live/demo/a%2Fb/15.ts')
   context.fetch=async()=>Response.json({base:'http://other.example.org',id:'15',account:true})
   await runInNewContext("tryDirect(active,new URL('http://webplayer.imperiumtvhd.com/reproductor/media/live/token.ts'),['original-ts'])",context)
+  assert.equal(urls.at(-1),urls[1])
+
+  let hlsError
+  context.Hls=context.window.Hls=class {
+    static isSupported(){return true}
+    static DefaultConfig={manifestLoadPolicy:{default:{}}}
+    static Events={ERROR:'error',MANIFEST_PARSED:'parsed'}
+    on(event,fn){if(event==='error')hlsError=fn}
+    loadSource(url){urls.push(url)}
+    attachMedia(){}
+  }
+  context.hls=null
+  context.video.canPlayType=()=>''
+  context.fetch=async()=>Response.json({base:'http://media.example.org',id:'15',account:true})
+  await runInNewContext("tryDirect(active,new URL('http://webplayer.imperiumtvhd.com/reproductor/media/live/token.ts'),['hls','original-ts'])",context)
+  assert.equal(urls.at(-1),'http://media.example.org/live/demo/a%2Fb/15.m3u8')
+  hlsError(null,{fatal:true,response:{code:403}})
+  assert.equal(urls.at(-1),'http://media.example.org/live/demo/a%2Fb/15.ts')
+  onError('network','denied',{code:403})
+  assert.equal(urls.at(-1),'http://webplayer.imperiumtvhd.com/reproductor/media/live/token.ts?formato=hls')
+  hlsError(null,{fatal:true,response:{code:424}})
   assert.equal(urls.at(-1),urls[1])
 })
