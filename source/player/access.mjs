@@ -116,7 +116,7 @@ export async function playerAccess(request, env) {
       const expires=Math.min(result.until||Infinity,now+maximumPlaybackAge)
       const token=await sealMedia(link,expires,await playerKey(env),session,'catalog')
       await recordLogin(database,'web',deviceMac,username.trim(),server.dnsId,result.until)
-      return granted([{name:server.name,url:token}],session)
+      return granted([{name:server.name,url:token,...(credentials.personal===true?{directOrigin:server.origin}:{})}],session)
     }
 
     const {results} = await database.prepare(
