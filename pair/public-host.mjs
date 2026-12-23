@@ -54,3 +54,29 @@ export async function verifyProvider(server,user,password) {
    return {valid:true,until}
  }catch{return unavailable}
 }
+
+// Only route to a current panel service. An observation never grants access.
+export async function loginProvider(db,services,username) {
+ if(services.length===1)return services[0]
+ const {results}=await db.prepare("SELECT kind,data FROM panel_records WHERE kind IN ('user','login') AND json_extract(data,'$.username')=?").bind(username).all()
+ const assigned=new Set(), learned=new Set()
+ for(const row of results){
+  const item=JSON.parse(row.data)
+  if(item.username!==username)continue
+  if(row.kind==='login' && item.until && Date.parse(item.until+'Z')<=Date.now())continue
+  for(const server of services){
+   const match=item.direct?item.direct.trim().replace(/\/+$/,'')===server.url:item.dns===(server.dnsId??server.id)
+   if(match)(row.kind==='user'?assigned:learned).add(server)
+  }
+ }
+ const matches=assigned.size?assigned:learned
+ return matches.size===1?[...matches][0]:null
+}
+
+export async function recordLogin(db,source,deviceMac,username,dns,expires){
+ const lastSeen=new Date().toISOString()
+ const until=expires?new Date(expires).toISOString().slice(0,19):''
+ const id='login-'+await providerId({id:source,url:JSON.stringify([deviceMac,username,dns])})
+ const data=JSON.stringify({source,deviceMac,username,dns,lastSeen,until})
+ await db.prepare('INSERT INTO panel_records (id,kind,data) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').bind(id,'login',data).run()
+}
