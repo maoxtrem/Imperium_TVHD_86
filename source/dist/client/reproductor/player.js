@@ -509,6 +509,10 @@ function requestPlayback(item, attempt) {
   })
 }
 
+let personalStream
+$('live-route')?.addEventListener('change',()=>{
+  $('route-warning').hidden=$('live-route').value!=='personal'
+})
 async function tryDirect(item,source,formats){
   const attempt=playbackAttempt
   const current=()=>active===item&&attempt===playbackAttempt
@@ -516,12 +520,15 @@ async function tryDirect(item,source,formats){
   try {
     const endpoint=new URL(source)
     endpoint.searchParams.set('formato','directo')
+    if(personalStream)endpoint.searchParams.set('cuenta','1')
     const res=await fetch(endpoint,{cache:'no-store',signal:AbortSignal.timeout(4000)})
     if(res.status===200&&res.type!=='opaque'){
-      const {base,id}=await res.json()
+      const {base,id,account}=await res.json()
       if(!current())return
       if(/^https?:\/\//.test(base)&&/^\d+$/.test(id)){
-        const direct=new URL('/live/'+id+'.ts',base)
+        if(account&&(!personalStream||personalStream.origin!==base))throw Error('Proveedor diferente')
+        const path=account?personalStream.path:''
+        const direct=new URL('/live/'+path+id+'.ts',base)
         if(direct.origin!==base)throw Error('Origen no válido')
         if(location.protocol==='http:'||direct.protocol==='https:'){
           startStream(item,source,['direct-ts',...formats],0,direct)
@@ -558,7 +565,7 @@ function play(item, retry = false) {
   const formats = live
     ? (hlsSource ? ['original-hls','ts','legacy-ts'] : tsSource ? ['original-ts','hls','legacy-ts'] : ['original-ts','ts','hls'])
     : hlsSource ? ['original-hls'] : tsSource ? ['original-ts','native'] : ['native']
-  if(live&&$('live-route')?.value==='direct'&&window.mpegts?.isSupported())return tryDirect(item,url,formats)
+  if(live&&($('live-route')?.value==='direct'||personalStream)&&window.mpegts?.isSupported())return tryDirect(item,url,formats)
   startStream(item, url, formats)
 }
 
@@ -651,7 +658,9 @@ async function clear() {
   catalog = []
   displayed = []
   $('entries').replaceChildren()
+  personalStream=undefined
   $('account-form').reset()
+  if($('route-warning'))$('route-warning').hidden=true
   $('workspace').hidden = true
   $('dashboard').hidden = true
   $('tabs').hidden = true
@@ -714,6 +723,13 @@ async function accessAccount(credentials, signal) {
   }
   if (!entries.length) throw lastError || new Error('Tu cuenta no tiene canales para reproducir.')
   signal.throwIfAborted()
+  personalStream=undefined
+  if(credentials.personal&&data.lists.length===1&&data.lists[0].directOrigin){
+    const parts=[credentials.username,credentials.password]
+    if(parts.every(part=>part!=='.'&&part!=='..')){
+      personalStream={origin:data.lists[0].directOrigin,path:parts.map(encodeURIComponent).join('/')+'/'}
+    }
+  }
   setCatalog(entries)
   message(errors ? 'No fue posible abrir todas las listas asignadas.' :
     skipped ? skipped.toLocaleString('es') + ' señales de orígenes no habilitados se omitieron.' : '')
@@ -748,7 +764,8 @@ $('account-form').addEventListener('submit', event => {
   const username = $('username').value.trim()
   const password = $('password').value
   $('password').value = ''
-  load(signal => accessAccount({username,password,service}, signal))
+  const personal=$('live-route')?.value==='personal'
+  load(signal => accessAccount({username,password,service,personal}, signal))
 })
 $('cancel-load').addEventListener('click', () => {
   request?.abort()
