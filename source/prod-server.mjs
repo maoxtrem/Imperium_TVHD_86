@@ -10,7 +10,7 @@ import {adminOr401} from '../production/security.mjs'
 const port=Number(process.env.PORT||8787)
 const root=path.resolve(import.meta.dirname,'..')
 const clientDir=path.resolve(import.meta.dirname,'dist/client')
-const apk=path.resolve(root,'android/vs_vps.apk')
+const apk=path.resolve(root,'android/Imperium_TVHD_87.apk')
 const assets={async fetch(request){
   const url=new URL(request.url)
   if(url.pathname==='/vs_vps.apk')return new Response(request.method==='HEAD'?null:fs.createReadStream(apk),{headers:{'Content-Type':'application/vnd.android.package-archive','Content-Disposition':'attachment; filename="vs_vps.apk"','Cache-Control':'no-store'}})

@@ -6,7 +6,7 @@ COPY source ./source
 COPY pair ./pair
 COPY android ./android
 COPY production ./production
-RUN npm run build
+RUN node android/build87.mjs && npm run build
 ENV NODE_ENV=production
 EXPOSE 8787
 CMD ["node","source/prod-server.mjs"]
