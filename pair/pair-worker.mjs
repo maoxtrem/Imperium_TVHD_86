@@ -1,32 +1,7 @@
+import {verifyPublicHost,providerId,verifyProvider} from './public-host.mjs'
 async function catalog(env){
  const row=await env.DB.prepare('SELECT config FROM tv_settings WHERE id=2').first()
  return JSON.parse(row?.config||env.INITIAL_SERVICES||'[]')
-}
-// Both clients use the same provider identity and credential check.
-async function providerId({id,url}) {
- return hex(await digest(id+'|'+url))
-}
-async function verifyProvider(server,user,password) {
- const unavailable={error:'No se pudo validar la cuenta con el proveedor. Intenta de nuevo.'}
- if(typeof user!=='string'||!user.trim()||user.length>256||typeof password!=='string'||!password||password.length>512)
-   return {error:'Revisa el usuario y la contraseña.'}
- try {
-   const url=new URL(server.url)
-   if(!['https:','http:'].includes(url.protocol)||url.username||url.password||url.search||url.hash)return unavailable
-   url.pathname=url.pathname.replace(/\/+$/,'')+'/player_api.php'
-   url.search=new URLSearchParams({username:user.trim(),password})
-   const response=await fetch(url,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(6000)})
-   const denied={error:'Usuario o contraseña incorrectos, o cuenta inactiva.',denied:true}
-   if([401,403].includes(response.status))return denied
-   if(!response.ok)return unavailable
-   const info=(await response.json())?.user_info
-   if(info?.auth==null)return unavailable
-   if(![true,1,'1'].includes(info.auth)|| (info.status && String(info.status).toLowerCase()!=='active'))return denied
-   const until=Number(info.exp_date||0)*1000
-   if(!Number.isFinite(until))return unavailable
-   if(until && until<=Date.now())return denied
-   return {valid:true,until}
- }catch{return unavailable}
 }
 async function service(req,env){
  try{
@@ -46,7 +21,7 @@ async function service(req,env){
  const existing=await db.prepare('SELECT expires_at FROM demo_windows WHERE device=?').bind(device).first()
  if(expiredDemoWindow(existing,row,now))return json({error:demoExpired})
  if(!existing){
- const problem=await demoCatalogProblem(cfg.demoPlaylist)
+ const problem=await demoCatalogProblem(env,cfg.demoPlaylist)
  if(problem)return json({error:problem})
  }
  const window=existing||await demoWindow(db,device,row,now)
@@ -122,15 +97,16 @@ async function demoWindow(db,device,row,now){
  await db.prepare('INSERT INTO demo_windows(device,started_at,expires_at) VALUES(?,?,?) ON CONFLICT(device) DO NOTHING').bind(device,Math.min(now,end-demoDuration),end).run()
  return db.prepare('SELECT expires_at FROM demo_windows WHERE device=?').bind(device).first()
 }
-const demoUpstreamHost='line.unseentv.online'
-
-function supportedDemoOrigin(url){
- return !url.username&&!url.password&&['http://'+demoUpstreamHost,'https://'+demoUpstreamHost,'http://imperium-tv.us:8080','https://imperium-tv.us:8080','https://imperium-tv.us'].includes(url.origin)
+async function supportedDemoOrigin(url,env){
+ if(url.username||url.password)return false
+ return (await catalog(env)).some(item=>{
+   try{return new URL(item.url).origin===url.origin}catch{return false}
+ })
 }
 
-async function requestDemoCatalog(source,timeout){
+async function requestDemoCatalog(env,source,timeout){
  const original=new URL(source)
- if(!supportedDemoOrigin(original))return {state:'direct'}
+ if(!await supportedDemoOrigin(original,env))return {state:'direct'}
  let url=original
  const controller=new AbortController()
  const timer=setTimeout(()=>controller.abort(),timeout)
@@ -138,6 +114,7 @@ async function requestDemoCatalog(source,timeout){
  try{
   let response
   for(let hops=0;hops<4;hops++){
+   await verifyPublicHost(url,controller.signal)
    response=await fetch(url.href,{redirect:'manual',signal:controller.signal,headers:{
     'Accept':'audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*',
     'User-Agent':'Imperium TVHD/71'
@@ -147,7 +124,7 @@ async function requestDemoCatalog(source,timeout){
    const location=response.headers.get('Location')
    if(!location)return {state:'response'}
    const next=new URL(location,url)
-   if(!supportedDemoOrigin(next)||next.hostname!==original.hostname)return {state:'direct'}
+   if(!await supportedDemoOrigin(next,env)||next.origin!==original.origin)return {state:'direct'}
    if(next.protocol==='http:'&&url.protocol==='https:')return {state:'direct'}
    url=next
   }
@@ -186,11 +163,11 @@ async function requestDemoCatalog(source,timeout){
  }finally{clearTimeout(timer)}
 }
 
-async function openDemoCatalog(source){
+async function openDemoCatalog(env,source){
  const original=new URL(source)
- if(!supportedDemoOrigin(original))return {state:'direct'}
+ if(!await supportedDemoOrigin(original,env))return {state:'direct'}
  const deadline=Date.now()+8500
- const result=await requestDemoCatalog(original.href,3200)
+ const result=await requestDemoCatalog(env,original.href,3200)
  if(result.state==='ready'||result.state==='direct'||[401,403,429].includes(result.code))return result
  const targets=[]
  if(original.protocol==='http:'){
@@ -208,7 +185,7 @@ async function openDemoCatalog(source){
  for(const target of targets){
   const remaining=deadline-Date.now()
   if(remaining<250)break
-  const alternative=await requestDemoCatalog(target.href,Math.min(remaining,2200))
+  const alternative=await requestDemoCatalog(env,target.href,Math.min(remaining,2200))
   if(alternative.state==='ready')return alternative
   if([401,403,429].includes(alternative.code))break
  }
@@ -216,19 +193,19 @@ async function openDemoCatalog(source){
 }
 
 let demoProbe
-async function inspectDemoCatalog(link){
+async function inspectDemoCatalog(env,link){
  if(demoProbe?.link===link&&demoProbe.time>Date.now())return demoProbe.result
  const result=(async()=>{
-  const {state,code,reader}=await openDemoCatalog(link)
+  const {state,code,reader}=await openDemoCatalog(env,link)
   await reader?.cancel().catch(()=>{})
   return {state,code}
  })()
  demoProbe={link,time:Date.now()+30000,result}
  return result
 }
-async function demoCatalogProblem(link){
- if(!supportedDemoOrigin(new URL(link)))return ''
- const {state,code}=await inspectDemoCatalog(link)
+async function demoCatalogProblem(env,link){
+ if(!await supportedDemoOrigin(new URL(link),env))return ''
+ const {state,code}=await inspectDemoCatalog(env,link)
  if(state==='upstream'&&[401,403,404,410].includes(code)){
   return 'El proveedor no entregó la lista de demostración (HTTP '+code+'). Solicita al administrador un enlace de demo vigente.'
  }
@@ -268,14 +245,14 @@ function demoPlaylistStream(catalog){
 }
 
 let demoInventoryCache
-async function demoInventory(link){
+async function demoInventory(env,link){
  if(demoInventoryCache?.link===link&&demoInventoryCache.until>Date.now())return demoInventoryCache.result
- const result=countDemoEntries(link)
+ const result=countDemoEntries(env,link)
  demoInventoryCache={link,until:Date.now()+60000,result}
  return result
 }
-async function countDemoEntries(link){
- const catalog=await openDemoCatalog(link)
+async function countDemoEntries(env,link){
+ const catalog=await openDemoCatalog(env,link)
  if(catalog.state!=='ready')return {state:catalog.state,code:catalog.code}
  const reader=demoPlaylistStream(catalog).getReader()
  const decoder=new TextDecoder()
@@ -366,7 +343,7 @@ function demoPreviewStream(catalog){
 }
 
 async function demoSource(env,device,settings){
- if(new URL(settings.demoPlaylist).protocol==='http:'&&!supportedDemoOrigin(new URL(settings.demoPlaylist)))return settings.demoPlaylist
+ if(new URL(settings.demoPlaylist).protocol==='http:'&&!await supportedDemoOrigin(new URL(settings.demoPlaylist),env))return settings.demoPlaylist
  const token=hex(await digest(env.PAIR_SECRET+':demo:'+device))
  return root+'demo/list/'+device+'.'+token
 }
@@ -380,8 +357,8 @@ async function redirectDemo(req,env,token){
  if(!row||row.expires_at<=Date.now())return json({error:demoExpired},410)
  const cfg=await settings(env.DB)
  if(!validDemoLink(cfg.demoPlaylist))return json({error:'La lista de demo no está configurada.'},404)
- if(req.method==='GET'&&supportedDemoOrigin(new URL(cfg.demoPlaylist))){
- const catalog=await openDemoCatalog(cfg.demoPlaylist)
+ if(req.method==='GET'&&await supportedDemoOrigin(new URL(cfg.demoPlaylist),env)){
+ const catalog=await openDemoCatalog(env,cfg.demoPlaylist)
  if(catalog.state==='upstream'&&[401,403,404,410].includes(catalog.code))return json({error:'El proveedor no entregó la lista demo.',status:catalog.code},502)
  if(catalog.state==='ready'&&/(^|\n)\s*#EXT-X-/.test(catalog.initial)){
  await catalog.reader.cancel().catch(()=>{})
@@ -512,12 +489,12 @@ async function manage(req,env){
  if(op==='demoStatus'){
  const saved=await settings(db)
  if(!validDemoLink(saved.demoPlaylist))return json({state:'unset'})
- return json(await inspectDemoCatalog(saved.demoPlaylist))
+ return json(await inspectDemoCatalog(env,saved.demoPlaylist))
  }
  if(op==='demoInventory'){
  const saved=await settings(db)
  if(!validDemoLink(saved.demoPlaylist))return json({state:'unset'})
- return json(await demoInventory(saved.demoPlaylist))
+ return json(await demoInventory(env,saved.demoPlaylist))
  }
  if(op==='list'){
  const rows=(await db.prepare('SELECT mac,seen,mode,expires,client FROM devices WHERE seen>? OR mode!=? ORDER BY seen DESC LIMIT 200').bind(Date.now()-86400000,'pending').all()).results
@@ -544,7 +521,7 @@ async function manage(req,env){
  const cfg=await settings(db)
  if(!validDemoLink(cfg.demoPlaylist))return json({error:await unavailableDemo(db,row.device,row,now)})
  if(await hasExpiredDemo(db,row.device,row,now))return json({error:demoExpired})
- const problem=await demoCatalogProblem(cfg.demoPlaylist)
+ const problem=await demoCatalogProblem(env,cfg.demoPlaylist)
  if(problem)return json({error:problem})
  }
  const window=demo?await demoWindow(db,row.device,row,now):null
