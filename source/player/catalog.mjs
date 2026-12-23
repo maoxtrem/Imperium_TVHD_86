@@ -24,11 +24,11 @@ function itemLink(source, section, id, extension) {
   return url
 }
 
-async function fetchCatalogApi(url) {
+async function fetchCatalogApi(url,env) {
   const control = new AbortController()
   const timer = setTimeout(()=>control.abort(),20000)
   try {
-    const {response} = await providerFetch(url,{signal:control.signal})
+    const {response} = await providerFetch(url,{env,signal:control.signal})
     if (!response.ok) {
       await response.body?.cancel()
       throw new Error('El proveedor rechazó la API (HTTP ' + response.status + ').')
@@ -109,16 +109,16 @@ async function catalogArt(value, base, target, key, session) {
   } catch { return '' }
 }
 
-async function xtreamSection(request, target, key, session, section) {
+async function xtreamSection(request, target, key, session, section, env) {
   const [categoryAction, contentAction, path] = sections[section]
   const categories = new Map()
   try {
-    const lookup = await fetchCatalogApi(apiLink(target.url,categoryAction))
+    const lookup = await fetchCatalogApi(apiLink(target.url,categoryAction),env)
     for await (const row of jsonArray(lookup.body)) categories.set(String(row.category_id),row.category_name)
   } catch {
     // Titles remain visible even if the provider omits category metadata.
   }
-  const response = await fetchCatalogApi(apiLink(target.url,contentAction))
+  const response = await fetchCatalogApi(apiLink(target.url,contentAction),env)
   const rows = jsonArray(response.body)
   const initial = await rows.next()
   let pending = initial
@@ -165,7 +165,7 @@ async function relayEpisodes(request, env, token) {
     target = await openMedia(token,key,session,'episodes',env)
   } catch { return reply({error:'La sesión de la serie venció.'},403) }
   try {
-    const data = JSON.parse(await providerText(await fetchCatalogApi(target.url)))
+    const data = JSON.parse(await providerText(await fetchCatalogApi(target.url,env)))
     const episodes = []
     for (const [season, rows] of Object.entries(data.episodes || {})) {
       if (!Array.isArray(rows)) continue
