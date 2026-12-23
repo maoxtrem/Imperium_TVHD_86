@@ -34,7 +34,7 @@ async function samePassword(secret, id, key, candidate) {
 
 async function webProviders(env) {
   const providers=await panelProviders(env)
-  return Promise.all(providers.map(async item=>({...item,id:await providerId(item)})))
+  return Promise.all(providers.map(async item=>({...item,dnsId:item.id,id:await providerId(item)})))
 }
 
 async function providerOptions(env) {
@@ -93,9 +93,21 @@ export async function playerAccess(request, env) {
     if (!limit) return reply({error:'Demasiados intentos. Vuelve a intentarlo en unos minutos.'}, 429)
 
     // Legacy panel assignments remain available without sending their passwords to a DNS.
-    if (credentials.service) {
+    const browserId=request.headers.get('cookie')?.match(/(?:^|;\s*)imperium_device=([a-f0-9-]{36})(?:;|$)/)?.[1]||crypto.randomUUID()
+    const hash=await providerId({id:env.PLAYLIST_KEY,url:'web-device:'+browserId})
+    const deviceMac=('02'+hash.slice(0,10)).toUpperCase().match(/../g).join(':')
+    function granted(lists,session){
+      const headers=new Headers({'Cache-Control':'no-store'})
+      headers.append('Set-Cookie',sessionCookie(request,session,maximumPlaybackAge/1000))
+      headers.append('Set-Cookie',sessionCookie(request,browserId,31536000).replace(/^[^=]+=/,'imperium_device='))
+      return Response.json({lists},{headers})
+    }
+    if (credentials.service!=='' ) {
       const service=credentials.service
-      const server=(await webProviders(env)).find(item=>item.id===service)
+      const providers=await webProviders(env)
+      const auto=service===undefined||service==='auto'
+      const server=auto?await loginProvider(database,providers,username.trim()):providers.find(item=>item.id===service)
+      if(auto&&!server)return reply({error:'Selecciona tu proveedor para iniciar sesión.'},400)
       if (!server) return reply({error:'Servicio no disponible. Actualiza la página.'},400)
       const result=await verifyProvider(server,username.trim(),password)
       if (!result?.valid) return reply({error:result?.error||'Proveedor no disponible.'},result?.denied?401:503)
@@ -103,9 +115,8 @@ export async function playerAccess(request, env) {
       const session=urlEncodeBytes(crypto.getRandomValues(new Uint8Array(24)))
       const expires=Math.min(result.until||Infinity,now+maximumPlaybackAge)
       const token=await sealMedia(link,expires,await playerKey(env),session,'catalog')
-      return Response.json({lists:[{name:server.name,url:token}]},{headers:{
-        'Cache-Control':'no-store','Set-Cookie':sessionCookie(request, session,maximumPlaybackAge/1000)
-      }})
+      await recordLogin(database,'web',deviceMac,username.trim(),server.dnsId,result.until)
+      return granted([{name:server.name,url:token}],session)
     }
 
     const {results} = await database.prepare(
@@ -140,12 +151,11 @@ export async function playerAccess(request, env) {
       }
       const expires = Math.min(until, now + maximumPlaybackAge)
       const token = await sealMedia(allowedUpstream(link), expires, mediaKey, session, 'catalog')
+      const assigned=(await panelProviders(env)).find(s=>user.direct?s.url===base.trim().replace(/\/+$/,''):s.id===user.dns)
+      if(assigned)await recordLogin(database,'web',deviceMac,user.username,assigned.id,until)
       lists.push({name, url:token})
     }
-    if (lists.length) return Response.json({lists}, {headers:{
-      'Cache-Control':'no-store',
-      'Set-Cookie':sessionCookie(request, session, maximumPlaybackAge / 1000)
-    }})
+    if (lists.length) return granted(lists,session)
     if (unsupported) return reply({error:'El servidor asignado a esta cuenta aún no está habilitado para el reproductor Imperium.'}, 403)
     if (inactive) return reply({error:'Tu cuenta está fuera de vigencia. Contacta al administrador.'}, 403)
     return reply({error:'Usuario o contraseña incorrectos, o cuenta sin lista asignada.'}, 401)
