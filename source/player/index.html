@@ -10,7 +10,7 @@
 <script src="/reproductor/hls.min.js" defer></script>
 <script src="/reproductor/mpegts.js?v=1.8.0" defer></script>
 <script src="/reproductor/lines.js?v=5" defer></script>
-<script src="/reproductor/player.js?v=15" defer></script>
+<script src="/reproductor/player.js?v=16" defer></script>
 </head>
 <body>
 <header class="top">
@@ -37,6 +37,10 @@
       <label>Servicio<select id="provider" disabled><option value="">Consultando servicios…</option></select></label>
       <label>Usuario<input id="username" name="username" autocomplete="username" maxlength="256" required></label>
       <label>Contraseña<input id="password" name="password" type="password" autocomplete="current-password" maxlength="512" required></label>
+      <label>TV en vivo<select id="live-route">
+        <option value="relay">Servidor de Imperium</option>
+        <option value="direct">Directa para señales públicas con respaldo de Imperium</option>
+      </select></label>
       <button class="primary">Iniciar sesión</button>
     </form>
   </section>
