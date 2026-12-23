@@ -120,8 +120,7 @@ async function lookupAccountDates(req,env,data){
  if(typeof direct!=='string'||!validDNS(direct)||typeof username!=='string'||!username.trim()||username.length>256||
     typeof password!=='string'||!password||password.length>512)return fail('Escribe el DNS, el usuario y la contraseña para consultar las fechas.')
  const url=new URL(direct)
- const approvedDemo=['http://line.unseentv.online','https://line.unseentv.online']
- if(!playerOrigins.has(url.origin)&&!approvedDemo.includes(url.origin))return fail('Este servidor aún no está habilitado para consultar fechas automáticamente. Puedes ingresarlas en el formulario.')
+ if(!await registeredOrigin(env,url.origin))return fail('Selecciona un servidor registrado en el panel.')
  if(!env.PLAYLIST_KEY)return fail('La consulta de fechas no está disponible.')
  try{
   const period=Math.floor(Date.now()/600000)
@@ -136,6 +135,7 @@ async function lookupAccountDates(req,env,data){
   if(!limit)return fail('Se alcanzó el límite de consultas. Vuelve a intentarlo en unos minutos.')
   url.pathname=url.pathname.replace(/\/+$/,'')+'/player_api.php'
   url.search=new URLSearchParams({username:username.trim(),password})
+  await verifyPublicHost(url)
   const response=await fetch(url.href,{redirect:'manual',signal:AbortSignal.timeout(9000),headers:{'Accept':'application/json','User-Agent':'Imperium TVHD Panel'}})
   if(!response.ok){await response.body?.cancel();return fail('El servidor respondió HTTP '+response.status+' al consultar las fechas.')}
   const {user_info:info}=JSON.parse(await providerText(response))
@@ -153,7 +153,10 @@ export default {async fetch(req,env,ctx){
  const path=new URL(req.url).pathname
 
  const host=new URL(req.url).hostname
- if(host==='webplayer.imperiumtvhd.com' && path==='/')return Response.redirect(new URL('/reproductor/',req.url),302)
+ if(host==='webplayer.imperiumtvhd.com' && ['GET','HEAD'].includes(req.method) &&
+    (path==='/' || (['/reproductor','/reproductor/'].includes(path)&&new URL(req.url).protocol==='https:'))){
+   return Response.redirect('http://webplayer.imperiumtvhd.com/reproductor/',302)
+ }
  if(path==='/vs_vps.apk' && ['GET','HEAD'].includes(req.method)){
   const a=await env.ASSETS.fetch(req)
   if(!a.ok||/html/i.test(a.headers.get('content-type')||''))return new Response(null,{status:404})
