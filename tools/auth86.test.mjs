@@ -1,3 +1,4 @@
+import dns from 'node:dns/promises'
 // Run after npm run build. No network or production data required.
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -6,7 +7,7 @@ import pair from '../pair/pair-worker.mjs'
 
 test('Web and TV validate the same provider before granting access',async t=>{
   let saved=0, calls=0
-  const servers=[{name:'Test',id:'test',url:'https://imperium-tv.us'},{name:'Other',id:'other',url:'https://other.invalid'}]
+  const servers=[{name:'Test',id:'test',url:'http://provider-one.example.org:8080'},{name:'Other',id:'other',url:'https://other.invalid'}]
   const DB={prepare(sql){return {
     bind(){return this},
     async first(){
@@ -14,18 +15,28 @@ test('Web and TV validate the same provider before granting access',async t=>{
       if(sql.includes('devices'))return {mac:'02:00:00:00:00:01'}
       if(sql.includes('attempts'))return {attempts:1}
     },
-    async all(){return {results:[]}},
+    async all(){return {results:sql.includes("kind='dns'")?servers.map(s=>({id:s.id,data:JSON.stringify(s)})):[]}},
     async run(){if(sql.includes('INTO tv_lists'))saved++}
   }}}
   const env={DB,PAIR_SECRET:'test-key',PLAYLIST_KEY:'test-playlist',
     PAIR_FETCH:(url,init)=>pair.fetch(new Request(url,init),env)}
-  const origin='https://webplayer.imperiumtvhd.com'
+  t.mock.method(dns,'lookup',async host=>[{address:host==='private.example.org'?'10.0.0.2':'93.184.216.34'}])
+  let origin='https://webplayer.imperiumtvhd.com'
   const request=(path,body)=>site.fetch(new Request(origin+path,body?{
     method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify(body)
   }:{}),env,{})
   t.mock.method(globalThis,'fetch',async (url,options)=>{
+    if(typeof url==='string'){
+      const endpoint=new URL(url)
+      assert.equal(endpoint.origin,servers[0].url)
+      assert.equal(options.redirect,'manual')
+      const action=endpoint.searchParams.get('action')
+      if(action?.endsWith('_categories'))return Response.json([{category_id:'1',category_name:'Demo'}])
+      if(action==='get_series_info')return Response.json({episodes:{1:[{id:22,title:'Capítulo',episode_num:1,container_extension:'mp4'}]}})
+      return Response.json([{category_id:'1',name:'Demo',stream_id:15,series_id:11,container_extension:'mp4'}])
+    }
     calls++
-    assert.equal(url.origin,'https://imperium-tv.us')
+    assert.equal(url.origin,'http://provider-one.example.org:8080')
     assert.equal(url.pathname,'/player_api.php')
     assert.equal(options.redirect,'error')
     assert.equal(url.searchParams.get('username'),'test')
@@ -57,4 +68,40 @@ test('Web and TV validate the same provider before granting access',async t=>{
   assert.equal((await tv('valid+&')).saved,true)
   assert.equal(saved,1)
   assert.equal(calls,10)
+  assert.match(success.headers.get('set-cookie'),/; Secure;/)
+  origin='http://webplayer.imperiumtvhd.com'
+  const login=await web('valid+&')
+  const cookie=login.headers.get('set-cookie')
+  assert.match(cookie,/^imperium_player_http=.*HttpOnly; SameSite=Strict/)
+  assert.doesNotMatch(cookie,/Secure/)
+  const logout=await request('/reproductor/salir',{})
+  assert.match(logout.headers.get('set-cookie'),/^imperium_player_http=.*Max-Age=0/)
+  const link=(await login.json()).lists[0].url
+  const getCatalog=()=>site.fetch(new Request(origin+link,{headers:{cookie:cookie.split(';')[0]}}),env,{})
+  const list=async()=> (await (await request('/reproductor/servicios')).json()).services
+  const fetchList=path=>site.fetch(new Request(origin+path,{headers:{cookie:cookie.split(';')[0]}}),env,{})
+  for(const section of ['live','movie','series']){
+    const res=await fetchList(link+'?seccion='+section)
+    assert.equal(res.status,200)
+    const body=await res.text()
+    assert.match(body,/Demo/)
+    assert.doesNotMatch(body,/password=/)
+    if(section==='series'){
+      const path=body.split('\n').find(line=>line.startsWith('/reproductor/episodios/'))
+      assert.ok(path)
+      const episodes=await fetchList(path)
+      assert.equal(episodes.status,200)
+      assert.match(await episodes.text(),/Capítulo/)
+    }
+  }
+  assert.equal((await request(link)).status,403)
+  servers.push({id:'b',name:'Second',url:'https://second.example.org'})
+  assert.equal((await list()).length,2)
+  servers.shift()
+  assert.equal((await list()).length,1)
+  assert.equal((await web('valid+&')).status,400)
+  assert.equal((await getCatalog()).status,403)
+  servers.push({id:'c',name:'Private',url:'http://private.example.org'})
+  assert.equal((await web('valid+&',(await list())[1].id)).status,503)
+  assert.equal(calls,11)
 })
