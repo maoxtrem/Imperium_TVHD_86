@@ -2240,10 +2240,7 @@ function settings() {
     cmd(9);
   });
   row(tr("Actualizar listas, servicios y tema", "Refresh playlists, services and theme"), tr("Recargar ›", "Reload ›"), () => cmd(11));
-  row(tr("Actualizar aplicación", "Update application"), tr("Abrir descarga oficial ›", "Open download page ›"), () => {
-    external = true;
-    cmd(24);
-  });
+  row(tr("Actualizar", "Update"), "", () => cmd(24));
   confirmRow(tr("Restablecer preferencias", "Reset preferences"), () => {
     prefs = { pin: prefs.pin };
     savePrefs();

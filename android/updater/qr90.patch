@@ -1,0 +1,125 @@
+--- a/apk.smali
++++ b/apk.smali
+@@ -6384,3 +6384,79 @@
+ 
+     return-void
+ .end method
++
++.method public redeemQr(Ljava/lang/String;Ljava/lang/String;)V
++    .registers 13
++    iget-object v0, p0, Lcom/ibopro/ultra/apk;->form:Landroid/widget/ScrollView;
++    invoke-virtual {v0}, Landroid/view/View;->isShown()Z
++    move-result v0
++    if-nez v0, :ready
++    return-void
++    :ready
++    new-instance v4, Lorg/json/JSONObject;
++    invoke-direct {v4}, Lorg/json/JSONObject;-><init>()V
++    const-string v8, "qrId"
++    invoke-virtual {v4, v8, p1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
++    const-string v8, "qrKey"
++    invoke-virtual {v4, v8, p2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
++    const-string v8, "Preparando la lista\u2026"
++
++    iput-object v8, p0, Lcom/ibopro/ultra/apk;->feedback:Ljava/lang/String;
++
++    iget-object v6, p0, Lcom/ibopro/ultra/apk;->info:Landroid/widget/TextView;
++
++    invoke-virtual {v6, v8}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
++
++    iget-object v6, p0, Lcom/ibopro/ultra/apk;->status:Landroid/widget/TextView;
++
++    invoke-virtual {v6, v8}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
++
++    invoke-virtual {p0}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
++
++    move-result-object v5
++
++    const-string v6, "android_id"
++
++    invoke-static {v5, v6}, Landroid/provider/Settings$Secure;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v7
++
++    const-string v8, "androidId"
++
++    invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
++
++    const-string v7, "58"
++
++    const-string v8, "homeVersion"
++
++    invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
++
++    invoke-static/range {p0 .. p0}, Lcom/ibopro/ultra/Server;->api(Landroid/content/Context;)Ljava/lang/String;
++
++    move-result-object v7
++
++    new-instance v5, Lcom/android/volley/toolbox/JsonObjectRequest;
++
++    invoke-direct {v5, v7, v4, p0, p0}, Lcom/android/volley/toolbox/JsonObjectRequest;-><init>(Ljava/lang/String;Lorg/json/JSONObject;Lcom/android/volley/Response$Listener;Lcom/android/volley/Response$ErrorListener;)V
++
++    const v6, 0x0
++
++    invoke-virtual {v5, v6}, Lcom/android/volley/Request;->setShouldCache(Z)Lcom/android/volley/Request;
++
++    const v4, 0x7530
++
++    const v7, 0x3f800000    # 1.0f
++
++    new-instance v3, Lcom/android/volley/DefaultRetryPolicy;
++
++    invoke-direct {v3, v4, v6, v7}, Lcom/android/volley/DefaultRetryPolicy;-><init>(IIF)V
++
++    invoke-virtual {v5, v3}, Lcom/android/volley/Request;->setRetryPolicy(Lcom/android/volley/RetryPolicy;)Lcom/android/volley/Request;
++
++    iget-object v6, p0, Lcom/ibopro/ultra/apk;->queue:Lcom/android/volley/RequestQueue;
++
++    invoke-virtual {v6, v5}, Lcom/android/volley/RequestQueue;->add(Lcom/android/volley/Request;)Lcom/android/volley/Request;
++
++    return-void
++
++.end method
+--- a/Pair.smali
++++ b/Pair.smali
+@@ -6,6 +6,7 @@
+ 
+ 
+ # instance fields
++.field private automatic:Z
+ .field public link:Ljava/lang/String;
+ 
+ .field public owner:Lcom/ibopro/ultra/apk;
+@@ -200,6 +201,13 @@
+     move-result v1
+ 
+     if-eqz v1, :cond_36
++    iget-boolean v1, p0, Lcom/ibopro/ultra/Pair;->automatic:Z
++    if-eqz v1, :legacy
++    iget-object v1, p0, Lcom/ibopro/ultra/Pair;->user:Ljava/lang/String;
++    iget-object v2, p0, Lcom/ibopro/ultra/Pair;->passw:Ljava/lang/String;
++    invoke-virtual {v0,v1,v2}, Lcom/ibopro/ultra/apk;->redeemQr(Ljava/lang/String;Ljava/lang/String;)V
++    return-void
++    :legacy
+ 
+     iget-object v1, p0, Lcom/ibopro/ultra/Pair;->link:Ljava/lang/String;
+ 
+@@ -247,3 +255,18 @@
+     :cond_36
+     return-void
+ .end method
++
++.method public redeem(Ljava/lang/String;Ljava/lang/String;)V
++    .registers 6
++    .annotation runtime Landroid/webkit/JavascriptInterface;
++    .end annotation
++    iget-object v0, p0, Lcom/ibopro/ultra/Pair;->owner:Lcom/ibopro/ultra/apk;
++    new-instance v1, Lcom/ibopro/ultra/Pair;
++    invoke-direct {v1,v0}, Lcom/ibopro/ultra/Pair;-><init>(Lcom/ibopro/ultra/apk;)V
++    const/4 v2, 0x1
++    iput-boolean v2, v1, Lcom/ibopro/ultra/Pair;->automatic:Z
++    iput-object p1, v1, Lcom/ibopro/ultra/Pair;->user:Ljava/lang/String;
++    iput-object p2, v1, Lcom/ibopro/ultra/Pair;->passw:Ljava/lang/String;
++    invoke-virtual {v0,v1}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
++    return-void
++.end method

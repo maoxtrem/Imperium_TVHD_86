@@ -1,3 +1,3 @@
 import {fileURLToPath} from 'node:url'
-export const releaseCode=89
+export const releaseCode=90
 export const apk=fileURLToPath(new URL('./Imperium_TVHD_'+releaseCode+'.apk',import.meta.url))
