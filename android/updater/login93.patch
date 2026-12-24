@@ -1,0 +1,36 @@
+--- a/com/ibopro/ultra/apk.smali
++++ b/com/ibopro/ultra/apk.smali
+@@ -4831,7 +4831,7 @@
+ 
+     invoke-direct {v2, p0}, Landroid/widget/TextView;-><init>(Landroid/content/Context;)V
+ 
+-    const-string v8, "Iniciar sesi\u00f3n"
++    const-string v8, "Accede con tu cuenta"
+ 
+     invoke-virtual {v2, v8}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
+ 
+@@ -4910,6 +4910,7 @@
+     iput-object v2, p0, Lcom/ibopro/ultra/apk;->user:Landroid/widget/EditText;
+ 
+     invoke-static {v2}, Lcom/ibopro/ultra/Pair;->style(Landroid/widget/EditText;)V
++    invoke-static {v2}, Lcom/ibopro/ultra/LoginEye;->field(Landroid/widget/EditText;)V
+ 
+     const-string v3, "Usuario"
+ 
+@@ -4944,6 +4945,7 @@
+     iput-object v2, p0, Lcom/ibopro/ultra/apk;->passw:Landroid/widget/EditText;
+ 
+     invoke-static {v2}, Lcom/ibopro/ultra/Pair;->style(Landroid/widget/EditText;)V
++    invoke-static {v2}, Lcom/ibopro/ultra/LoginEye;->field(Landroid/widget/EditText;)V
+ 
+     const-string v3, "Contrase\u00f1a"
+ 
+@@ -4969,7 +4971,7 @@
+ 
+     invoke-virtual {v2, v3}, Landroid/widget/TextView;->setTextSize(F)V
+ 
+-    invoke-virtual {v1, v2}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
++    invoke-static {v1, v2}, Lcom/ibopro/ultra/LoginEye;->attach(Landroid/widget/LinearLayout;Landroid/widget/EditText;)V
+ 
+     new-instance v2, Landroid/widget/Button;
+ 

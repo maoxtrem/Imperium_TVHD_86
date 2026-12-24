@@ -2199,7 +2199,7 @@ function settings() {
   const box = node("section");
   box.id = "prefs";
   document.body.appendChild(box);
-  box.appendChild(node("h1", "", tr("Ajustes", "Settings") + "   ·   Imperium TVHD 0.0.2"));
+  box.appendChild(node("h1", "", tr("Ajustes", "Settings") + "   ·   Imperium TVHD 0.0.3"));
   box.appendChild(node("p", "", "Imperium TVHD"));
   const panel = node("div", "scroll");
   box.appendChild(panel);
@@ -2346,3 +2346,4 @@ function begin() {
 if (prefs.pin) pinDialog(false, begin);
 else begin();
 </script></body></html>
+

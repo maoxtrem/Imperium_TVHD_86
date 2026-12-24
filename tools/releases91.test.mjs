@@ -1,4 +1,4 @@
-// node android/build91.mjs && node tools/releases91.test.mjs
+// node android/build93.mjs && node tools/releases91.test.mjs
 import {DatabaseSync} from 'node:sqlite'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
@@ -37,5 +37,9 @@ assert.deepEqual((await read()).rows.map(x=>x.code),[92,91])
 assert.equal((await download(pair)).headers.get('X-Imperium-Version-Name'),'0.0.2')
 const response=await download(panel,'GET')
 assert.equal(createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex'),builds[1].sha)
+assert.equal((await write({...changes,current:92,revision:(await read()).rows[0].revision,action:'publish',code:93})).status,200)
+assert.equal((await download(pair)).headers.get('X-Imperium-Version-Code'),'93')
+assert.equal((await download(panel)).headers.get('X-Imperium-Version-Name'),'0.0.3')
 sql.close()
-console.log('Releases 91 → 92 OK')
+console.log('Releases 91 → 92 → 93 OK')
+

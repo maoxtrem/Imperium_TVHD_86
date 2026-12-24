@@ -20,11 +20,36 @@ export async function mobile(req,res,url){
  }
  if(req.method==='GET'&&url.pathname==='/movil'){
  return finish(200,`<!doctype html><html lang="es"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Imperium TVHD</title>
- <style>body{background:#10141e;color:white;font:17px system-ui;text-align:center;margin:0;padding:5vw}h2{color:#ffd886;font-size:1.15em}svg{width:min(86vw,65vh);max-width:92%;max-height:65vh}form{max-width:400px;margin:auto;text-align:left}input,button{box-sizing:border-box;width:100%;font:inherit;margin:8px 0 20px;padding:14px;border:0;border-radius:8px}button{background:#ffce73;font-weight:bold}</style>
- <h2 id="title">Imperium TVHD</h2><div id="code"></div><p id="msg"></p>
- <form hidden id="login"><label>Usuario<input id="user" autocomplete="username" required maxlength="128" autocapitalize="none"></label><label>Contraseña<input id="pass" type="password" required maxlength="256" autocomplete="current-password"></label><button>Iniciar sesión</button></form>
+ <style>
+ *{box-sizing:border-box}body{margin:0;background:#0c0d11;color:#faf7ef;font:16px/1.4 system-ui,sans-serif;padding:5vw;text-align:center}
+ main{margin:auto;max-width:430px;padding:clamp(16px,5vw,34px);background:linear-gradient(145deg,#25222a,#14151b 60%);border:1px solid #625136;border-radius:22px}
+ h2{font-size:1.35em;margin:0 0 12px}p{color:#d5d0c6;font-size:.92em;margin:10px 0 18px}small{display:block;color:#efc476;font-weight:700;letter-spacing:.18em;font-size:.72em;margin-bottom:12px}
+ form{text-align:left}label{display:block;font-weight:600;font-size:.9em;margin-bottom:6px}
+ input,button{width:100%;font:inherit;border-radius:11px;padding:14px}
+ input{background:#101117;border:1px solid #726951;color:white;margin-bottom:18px}
+ button{background:linear-gradient(105deg,#ffe09d,#e4ae4f);border:0;color:#211807;font-weight:bold;cursor:pointer}
+ :focus{outline:3px solid #f3c76d;outline-offset:2px}.secret{position:relative}#pass{padding-right:54px}
+ #eye{position:absolute;right:3px;top:3px;width:46px;height:46px;padding:10px;background:transparent;color:#ffdb92}
+ #eye svg{width:100%;height:100%}#eye[aria-pressed=false] path:last-child{display:none}
+ .tv{padding:3vw;display:flex;min-height:100vh;align-items:center;font-size:clamp(13px,5vw,21px)}
+ .tv main{width:100%;padding:5vw 3vw}.tv h2{font-size:1.15em}.tv p{margin:10px 4% 0}.tv #code svg{display:block;margin:auto;width:74vw;max-width:94%;height:auto;max-height:50vh;border-radius:10px;background:white;padding:5px}
+ </style>
+ <main><small>IMPERIUM TVHD</small><h2 id="title">Iniciar sesión</h2><div id="code"></div><p id="msg" role="status"></p>
+ <form hidden id="login"><label for="user">Usuario</label><input id="user" autocomplete="username" required maxlength="128" autocapitalize="none" spellcheck="false">
+ <label for="pass">Contraseña</label><div class="secret"><input id="pass" type="password" required maxlength="256" autocomplete="current-password">
+ <button type="button" id="eye" aria-pressed="false" aria-label="Mostrar contraseña"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path d="M3 3L21 21"/></svg></button></div>
+ <button>Iniciar sesión</button></form></main>
  <script nonce="${nonce}">
  const el=id=>document.getElementById(id),msg=el('msg'),form=el('login')
+ const pass=el('pass'),eye=el('eye')
+ function reveal(show){
+ pass.type=show?'text':'password'
+ eye.setAttribute('aria-label',show?'Ocultar contraseña':'Mostrar contraseña')
+ eye.setAttribute('aria-pressed',String(show))
+ }
+ eye.onclick=()=>reveal(pass.type==='password')
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)reveal(false)})
+ window.addEventListener('pagehide',()=>reveal(false))
  async function post(data){
  const r=await fetch('/movil/'+data.action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
  if(!r.ok)throw Error()
@@ -32,11 +57,13 @@ export async function mobile(req,res,url){
  }
  async function tv(){
  try{
+ document.body.className='tv'
  el('title').textContent='Escanea con tu móvil'
  msg.textContent=''
  const auto=typeof window.ImperiumPair.redeem==='function'
  const s=await post({action:'start',auto})
  el('code').innerHTML=s.svg
+ msg.textContent='Abre la cámara y escanea el código. Inicia sesión en tu móvil y la TV entrará automáticamente.'
  const poll=async()=>{
  try{
  const result=await post({action:'poll',id:s.id,key:s.key})
@@ -65,6 +92,7 @@ export async function mobile(req,res,url){
  form.onsubmit=async e=>{
  e.preventDefault()
  if(form.hidden)return
+ reveal(false)
  form.hidden=true
  try{const ack=await post({action:'send',id,user:el('user').value.trim(),password:el('pass').value})
  form.reset()
@@ -139,3 +167,4 @@ export async function redeemMobile(req,forward){
  return reject()
  }
 }
+

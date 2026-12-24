@@ -342,7 +342,7 @@
  new-instance v5,Ljava/lang/StringBuilder;
  const-string v6,"Versión instalada: "
  invoke-direct {v5,v6},Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
- const-string v3,"0.0.2"
+ const-string v3,"0.0.3"
  invoke-virtual {v5,v3},Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
  const-string v6,"\nNueva versión: "
  invoke-virtual {v5,v6},Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
@@ -431,3 +431,4 @@
  :end
  return-void
 .end method
+
