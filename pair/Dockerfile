@@ -6,7 +6,7 @@ COPY source ./source
 COPY pair ./pair
 COPY android ./android
 COPY production ./production
-RUN node android/build91.mjs && npm run build && rm android/vs_vps.apk android/Imperium_TVHD_87.apk android/Imperium_TVHD_88.apk android/Imperium_TVHD_89.apk android/Imperium_TVHD_90.apk
+RUN node android/build92.mjs && npm run build && rm android/vs_vps.apk android/Imperium_TVHD_87.apk android/Imperium_TVHD_88.apk android/Imperium_TVHD_89.apk android/Imperium_TVHD_90.apk
 ENV NODE_ENV=production
 EXPOSE 8788
 CMD ["node","pair/prod-server.mjs"]

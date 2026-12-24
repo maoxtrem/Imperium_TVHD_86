@@ -80,11 +80,15 @@ const fields=(spec,obj)=>Object.entries(spec).map(([k,v])=>{
  const options=counts[k]?Array.from({length:counts[k]},(_,i)=>[(k.includes('Theme')?'theme_':'layout_')+i,(k.includes('Theme')?'Tema ':'Diseño ')+(i+1)]):k==='demoClear'?[['0','Conservar la lista'],['1','Quitar la lista']]:k==='adsMode'?[['auto','Automático'],['manual','Manual']]:k==='dns'?[['','Sin servidor'],...servers.map(x=>[x.id,x.name])]:[['1','Sí'],['0','No']]
  return '<label>'+label+(type==='select'?'<select name="'+k+'">'+options.map(([val,title])=>'<option value="'+esc(val)+'" '+(val===obj[k]?'selected':'')+'>'+esc(title)+'</option>').join('')+'</select>':'<input name="'+k+'" type="'+type+'" value="'+esc(obj[k])+'" maxlength="'+(k==='demoPlaylist'?4096:250)+'" '+(['name','mac','until','hours','length','limit'].includes(k)?'required ':'')+(type==='number'?'min="1" max="'+(k==='length'?32:k==='limit'?100:8760)+'"':'')+'>')+'</label>'
 }).join('')
+const deviceNames=new Map([['fire_tv','Fire TV'],['android_tv','Android TV'],['phone','Teléfono'],['tablet','Tableta']])
+let profiles=new Map()
+const deviceName=x=>x.source==='web'?'Web Player':deviceNames.get(x.deviceType||profiles.get(x.mac))||'Sin identificar'
 async function sync(body={action:'list'}){
  const r=await fetch('/panel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
  if(!r.ok)throw Error('No se pudo guardar. Revisa la conexión.')
  const j=await r.json();if(j.error)throw Error(j.error)
  const items=k=>j.rows.filter(x=>x.kind===k).map(x=>({...JSON.parse(x.data),id:x.id}))
+ profiles=new Map((j.profiles||[]).map(p=>[p.mac,p.device_type]))
  users=items('user');servers=items('dns')
  const signature=x=>JSON.stringify([x.mac,x.username,x.dns])
  const manual=new Map(users.map(u=>[signature(u),u]))
@@ -223,13 +227,13 @@ function edit(x={}){
 }
 function draw(){
  const dns=tab===1,filter=$('#search').value.toLowerCase().replace(/[:-]/g,'')
- const all=(dns?servers:users).filter(x=>[x.name,x.username,x.mac,x.url,x.direct,servers.find(s=>s.id===x.dns)?.url].join(' ').toLowerCase().replace(/[:-]/g,'').includes(filter))
+ const all=(dns?servers:users).filter(x=>[x.name,x.username,x.mac,deviceName(x),x.url,x.direct,servers.find(s=>s.id===x.dns)?.url].join(' ').toLowerCase().replace(/[:-]/g,'').includes(filter))
  if(tab===3)all.sort((a,b)=>a.until.localeCompare(b.until))
  const limit=+prefs.limit;page=Math.min(page,Math.max(0,Math.ceil(all.length/limit)-1))
  const rows=$('tbody');rows.replaceChildren()
  for(const x of all.slice(page*limit,(page+1)*limit)){
  const tr=rows.insertRow(),server=servers.find(s=>s.id===x.dns)
- for(const v of (dns?[x.name,x.url,users.filter(u=>u.dns===x.id).length]:[x.name,x.mac,x.username||'—',x.protect==='1'?'Sí':'No',server?.url||x.direct||'—',x.until?x.until.slice(0,10).split('-').reverse().join('/')+' '+x.until.slice(11,16):'Sin vencimiento']))tr.insertCell().textContent=v
+ for(const v of (dns?[x.name,x.url,users.filter(u=>u.dns===x.id).length]:[x.name,x.mac,deviceName(x),x.username||'—',x.protect==='1'?'Sí':'No',server?.url||x.direct||'—',x.until?x.until.slice(0,10).split('-').reverse().join('/')+' '+x.until.slice(11,16):'Sin vencimiento']))tr.insertCell().textContent=v
  if(!dns)tr.lastChild.style.color=x.until&&x.until<=date(0)?'#ff9388':'#81dfbb'
  const actions=tr.insertCell()
  if(!dns&&x.lastSeen)actions.textContent='Acceso UTC '+x.lastSeen.slice(0,16).replace('T',' ')+' '
@@ -263,7 +267,7 @@ async function showTV(){
  const pending=assigned.filter(u=>!linked.includes(u.id)).length
  const box=document.createElement('article')
  const status=pending?pending+' por vincular · '+(assigned.length-pending)+' vinculadas':row.mode==='pending'?(observed.length?'Acceso desde APK':'Pendiente'):row.expires<=Date.now()?'Vencida':row.mode==='demo'?'Demo activa':'Lista activa'
- box.innerHTML='<div class="bar"><code>'+esc(row.mac)+'</code><strong>'+status+'</strong></div><p>Última conexión · '+new Date(row.seen).toLocaleString()+(row.mode!=='pending'?'<br>Vence · '+new Date(row.expires).toLocaleString():'')+'</p><label>Clave del equipo<input maxlength="6" inputmode="numeric" autocomplete="off" placeholder="6 cifras de la TV"></label><div class="bar"></div>'
+ box.innerHTML='<div class="bar"><code>'+esc(row.mac)+'</code><span>'+esc(deviceName(row))+'</span><strong>'+status+'</strong></div><p>Última conexión · '+new Date(row.seen).toLocaleString()+(row.mode!=='pending'?'<br>Vence · '+new Date(row.expires).toLocaleString():'')+'</p><label>Clave del equipo<input maxlength="6" inputmode="numeric" autocomplete="off" placeholder="6 cifras de la TV"></label><div class="bar"></div>'
  const field=box.querySelector('input'),actions=box.lastElementChild
  function add(label,op,x){
  const b=document.createElement('button');b.textContent=label;b.className=op==='revoke'?'red':'blue';actions.append(b)
@@ -530,7 +534,7 @@ function render(){
  host.innerHTML='<article><form autocomplete="off" id="settings">'+fields(specs[tab],prefs)+'<button type="submit">Guardar cambios</button></form><p>'+([9,11,16,17,21].includes(tab)?'Ajuste guardado en el panel. Integración externa pendiente. '+((tab===11&&prefs.tmdbKeySaved)||(tab===21&&prefs.licenseSaved)?'Clave guardada. Déjala en blanco para conservarla.':''):'Desde la versión 58, la agenda de la TV consulta ESPN cada minuto. La agenda manual queda para versiones anteriores. Las portadas proceden de la lista activa.')+'</p></article>'
  gallery();$('#settings').onsubmit=async e=>{e.preventDefault();try{const state=await sync({action:'save',kind:'settings',data:{...prefs,...Object.fromEntries(new FormData(e.target))}});$('#status').textContent=state.warning||'Cambios guardados y sincronizados'}catch(e){$('#status').textContent=e.message}};return}
  $('#tools').innerHTML='<button class="blue">＋ Nuevo '+(tab===1?'DNS':'usuario MAC')+'</button>';$('#tools button').onclick=()=>edit()
- host.innerHTML='<div id="stats">'+[['Usuarios',users.length],['Vigentes',users.filter(x=>!x.until||x.until>date(0)).length],['Servidores DNS',servers.length]].map(([t,n])=>'<div class="card"><small>'+t+'</small><strong>'+n+'</strong></div>').join('')+'</div><article><input type="search" id="search" placeholder="Buscar por MAC, título, usuario o DNS"><div style="overflow:auto"><table><thead><tr>'+(tab===1?['Nombre','DNS','Usuarios','Acciones']:['Título','Dirección MAC','Usuario','Protección','DNS','Vence (UTC)','Acciones']).map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody></tbody></table></div><div id="pages"></div></article>'
+ host.innerHTML='<div id="stats">'+[['Usuarios',users.length],['Vigentes',users.filter(x=>!x.until||x.until>date(0)).length],['Servidores DNS',servers.length]].map(([t,n])=>'<div class="card"><small>'+t+'</small><strong>'+n+'</strong></div>').join('')+'</div><article><input type="search" id="search" placeholder="Buscar por MAC, dispositivo, título, usuario o DNS"><div style="overflow:auto"><table><thead><tr>'+(tab===1?['Nombre','DNS','Usuarios','Acciones']:['Título','Dirección MAC','Dispositivo','Usuario','Protección','DNS','Vence (UTC)','Acciones']).map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody></tbody></table></div><div id="pages"></div></article>'
  if(tab===1){
  const btn=document.createElement('button');btn.textContent='Reenviar a la TV';$('#tools').prepend(btn)
  btn.onclick=async()=>{btn.disabled=true;try{const res=await fetch('/panel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'dnsSync'})});const j=await res.json();if(!j.ok)throw Error(j.error);$('#status').textContent='DNS enviados a la TV · '+j.count}catch(e){$('#status').textContent=e.message}finally{btn.disabled=false}}

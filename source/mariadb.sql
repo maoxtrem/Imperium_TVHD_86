@@ -24,3 +24,9 @@ CREATE TABLE IF NOT EXISTS web_login_limits (
   attempts INT NOT NULL,
   KEY web_login_limits_period (period)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+CREATE TABLE IF NOT EXISTS imperium_device_profiles (
+ mac VARCHAR(64) PRIMARY KEY,
+ device_type VARCHAR(16) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

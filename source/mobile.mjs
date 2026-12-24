@@ -130,7 +130,7 @@ export async function redeemMobile(req,forward){
  delete s.data
  s.expires=Date.now()+60000
  try{
- const response=await forward(new Request(req.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({androidId:body.androidId,homeVersion:'58',service:'auto',...credentials})}))
+ const response=await forward(new Request(req.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({androidId:body.androidId,deviceType:body.deviceType,homeVersion:'58',service:'auto',...credentials})}))
  const data=await response.clone().json()
  s.state=response.ok&&data.saved===true&&data.playlist&&!data.error?'success':'failed'
  return response

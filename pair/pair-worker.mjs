@@ -14,6 +14,11 @@ async function service(req,env){
  const db=env.DB,now=Date.now()
  await db.prepare('INSERT INTO devices(mac,device,proof,seen) VALUES(?,?,?,?) ON CONFLICT(device) DO UPDATE SET seen=excluded.seen').bind(mac,device,proof,now).run()
  const row=await db.prepare('SELECT mac,proof,mode,expires,payload FROM devices WHERE device=?').bind(device).first()
+ if(row&&['fire_tv','android_tv','phone','tablet'].includes(body.deviceType)){
+  try{
+   await db.prepare('INSERT INTO imperium_device_profiles(mac,device_type) VALUES(?,?) ON CONFLICT(mac) DO UPDATE SET device_type=excluded.device_type').bind(row.mac,body.deviceType).run()
+  }catch{console.warn('Device type not saved')}
+ }
  const cfg=await settings(db)
  const deviceLabel='MAC  '+mac+'    ·    Clave  '+proof
  if(body.action==='demo'){
@@ -548,7 +553,7 @@ async function manage(req,env){
  return json(await demoInventory(env,saved.demoPlaylist))
  }
  if(op==='list'){
- const rows=(await db.prepare('SELECT mac,seen,mode,expires,client,payload FROM devices WHERE seen>? OR mode!=? ORDER BY seen DESC LIMIT 200').bind(Date.now()-86400000,'pending').all()).results
+ const rows=(await db.prepare('SELECT mac,seen,mode,expires,client,payload,(SELECT p.device_type FROM imperium_device_profiles p WHERE p.mac=devices.mac) AS deviceType FROM devices WHERE seen>? OR mode!=? ORDER BY seen DESC LIMIT 200').bind(Date.now()-86400000,'pending').all()).results
  for(const row of rows){
  row.clients=(await assignments(secret,row.mac,row)).map(e=>e.client)
  delete row.payload
@@ -588,6 +593,6 @@ export default {async fetch(req,env){
  if(req.method==='POST'&&['/api/update_playlist.php','/api/delete_playlist.php'].includes(url.pathname))return lists(req,env,url.pathname.includes('delete'))
  if(req.method==='POST'&&url.pathname==='/pair')return manage(req,env)
  if(url.pathname==='/prueba.m3u')return new Response('#EXTM3U\n#EXTINF:-1 group-title="Imperium",Imperium TVHD Demo\n'+root+'prueba.mp4\n',{headers:{'Content-Type':'audio/x-mpegurl'}})
- if(['GET','HEAD'].includes(req.method) && (url.hostname==='apk.imperiumtvhd.com' && url.pathname==='/' || ['/fire.apk','/vs_vps.apk','/91','/90','/89','/88','/86'].includes(url.pathname)))return Response.redirect('https://panel.imperiumtvhd.com/vs_vps.apk',302)
+ if(['GET','HEAD'].includes(req.method) && (url.hostname==='apk.imperiumtvhd.com' && url.pathname==='/' || ['/fire.apk','/vs_vps.apk','/92','/91','/90','/89','/88','/86'].includes(url.pathname)))return Response.redirect('https://panel.imperiumtvhd.com/vs_vps.apk',302)
  return new Response(null,{status:404})
 }}

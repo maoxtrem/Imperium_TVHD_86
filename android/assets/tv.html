@@ -170,6 +170,34 @@ body.full .imp-player-ui.idle{opacity:0;pointer-events:none}
 .imp-player-controls button:focus{color:#17110b;background:#ffdc88;outline:2px solid white}
 .imp-player-controls input{min-width:4vw;flex:1}
 .imp-player-controls button{white-space:nowrap;font-size:1.35vw}
+.mobile #prefs .row span,.mobile #prefs .row small{font-size:clamp(14px,1.65vw,24px)}
+.mobile #prefs .row{min-height:48px}
+.mobile #prefs .row small{max-width:53%;text-align:right;white-space:normal}
+@media (orientation:portrait){
+ body{font-size:3.2vw}
+ header{overflow-x:auto;gap:1vw}
+ header button,#search{font-size:3.1vw;flex-shrink:0}
+ #time{display:none}
+ main:not([style*="display: none"]){flex-wrap:wrap;align-content:start}
+ body:not(.vod) #watch{order:-1;width:96vw;height:42vh}
+ #screen{width:96vw;height:28vh}
+ #watch h2{font-size:3.4vw;margin:.5vh 0}
+ #watch .actions button,.head,.head button,.show{font-size:2.8vw}
+ body:not(.vod) aside,body:not(.vod) #list{height:43vh}
+ aside{width:34vw}
+ #list{width:61vw}
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .row,.mobile .row,.poster span,.mobile .poster span,#prefs .row span,#prefs .row small{font-size:3.1vw}
+ .row,.mobile .row{min-height:46px;height:6vh}
+ .row small,.mobile .row small{font-size:2.6vw}
+ .row img,.mark{width:6vw;height:6vw}
+ #prefs{width:92vw}
+ #prefs h1{font-size:4.5vw}
+ #prefs .row{min-height:58px}
+ #prefs .row span{white-space:normal}
+ #detail #buttons button,#detail .returnBtn,#description p,#description div,.av-tools label,.imp-player-time{font-size:3vw}
+ .imp-player-icon{font-size:4vw;min-width:8vw;min-height:8vw}
+}
 </style></head>
 <body><header><img src="imperium-logo.png" alt="Imperium TVHD"><button id="home">Inicio</button><button id="t1">En vivo</button><button id="t2">Películas</button><button id="t3">Series</button><input id="search" type="search" placeholder="Buscar en la categoría"><span id="time"></span></header>
 <main><aside><div class="head"><strong>Categorías</strong><span id="nc"></span></div><div id="cats" class="scroll"></div></aside>
@@ -1752,6 +1780,26 @@ try {
   prefs = JSON.parse(localStorage.getItem("imperium55") || "{}");
 } catch (e) {
 }
+const profileNames = {
+ fire_tv:["Fire TV","Fire TV"],android_tv:["Android TV","Android TV"],
+ phone:["Teléfono","Phone"],tablet:["Tableta","Tablet"]
+};
+let physicalDevice = "android_tv";
+try {
+ const detected = bridge.deviceType();
+ if(Object.prototype.hasOwnProperty.call(profileNames,detected)) physicalDevice=detected;
+} catch (_) {}
+if(!["auto","tv","mobile"].includes(prefs.displayMode)){
+ prefs.displayMode=prefs.device===1?"mobile":prefs.device===0?"tv":"auto";
+}
+function applyDeviceMode(){
+ const touch=physicalDevice==="phone"||physicalDevice==="tablet";
+ document.body.classList.toggle("mobile",prefs.displayMode==="mobile"||(prefs.displayMode==="auto"&&touch));
+}
+function deviceLabel(){
+ if(prefs.displayMode==="auto")return tr("Automático","Automatic")+" · "+tr(...profileNames[physicalDevice]);
+ return prefs.displayMode==="tv"?"TV":tr("Móvil","Mobile");
+}
 function savePrefs() {
   try {
     localStorage.setItem("imperium55", JSON.stringify(prefs));
@@ -2151,7 +2199,7 @@ function settings() {
   const box = node("section");
   box.id = "prefs";
   document.body.appendChild(box);
-  box.appendChild(node("h1", "", tr("Ajustes", "Settings") + "   ·   Imperium TVHD 64"));
+  box.appendChild(node("h1", "", tr("Ajustes", "Settings") + "   ·   Imperium TVHD 0.0.2"));
   box.appendChild(node("p", "", "Imperium TVHD"));
   const panel = node("div", "scroll");
   box.appendChild(panel);
@@ -2234,7 +2282,15 @@ function settings() {
   option(tr("Subtítulos · Tamaño", "Subtitles · Size"), "subSize", [tr("Mediano", "Medium"), tr("Grande", "Large"), tr("Pequeño", "Small")]);
   option(tr("Subtítulos · Color", "Subtitles · Color"), "subColor", [tr("Blanco", "White"), tr("Amarillo", "Yellow"), tr("Celeste", "Blue")]);
   option(tr("Subtítulos · Fondo", "Subtitles · Background"), "subBg", [tr("Oscuro", "Dark"), tr("Negro", "Black"), tr("Transparente", "Transparent")]);
-  option(tr("Tipo de dispositivo", "Device type"), "device", ["TV", tr("Móvil", "Mobile")]);
+  row(tr("Tipo de dispositivo", "Device type"), deviceLabel(), b=>{
+    const modes=["auto","tv","mobile"];
+    prefs.displayMode=modes[(modes.indexOf(prefs.displayMode)+1)%3];
+    delete prefs.device;
+    applyDeviceMode();
+    savePrefs();
+    b.lastChild.textContent=deviceLabel();
+    hint.textContent=tr("Equipo detectado: ","Detected device: ")+tr(...profileNames[physicalDevice]);
+  });
   confirmRow(tr("Eliminar caché de imágenes", "Clear image cache"), () => {
     localStorage.removeItem("imperiumCards");
     cmd(9);
@@ -2277,7 +2333,7 @@ function begin() {
     $("search").placeholder = "Search category";
     document.querySelector("main aside strong").textContent = "Categories";
   }
-  document.body.classList.toggle("mobile", !!prefs.device);
+  applyDeviceMode();
   if (initial === 5) return settings();
   if (route && route.kind === "games") {
     openGames();

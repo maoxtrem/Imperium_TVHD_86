@@ -1,0 +1,164 @@
+--- a/apk.smali
++++ b/apk.smali
+@@ -714,6 +714,8 @@
+ 
+     move-result-object v7
+ 
++    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
++
+     const-string v8, "androidId"
+ 
+     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+@@ -824,6 +826,8 @@
+ 
+     move-result-object v7
+ 
++    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
++
+     const-string v8, "androidId"
+ 
+     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+@@ -1092,6 +1096,8 @@
+ 
+     move-result-object v7
+ 
++    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
++
+     const-string v8, "androidId"
+ 
+     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+@@ -1171,6 +1177,8 @@
+ 
+     move-result-object v7
+ 
++    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
++
+     const-string v8, "androidId"
+ 
+     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+@@ -1281,6 +1289,8 @@
+ 
+     move-result-object v7
+ 
++    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
++
+     const-string v8, "androidId"
+ 
+     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+@@ -1429,6 +1439,8 @@
+ 
+     move-result-object v7
+ 
++    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
++
+     const-string v8, "androidId"
+ 
+     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+@@ -1536,6 +1548,8 @@
+ 
+     move-result-object v7
+ 
++    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
++
+     const-string v8, "androidId"
+ 
+     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+@@ -1611,6 +1625,8 @@
+ 
+     move-result-object v7
+ 
++    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
++
+     const-string v8, "androidId"
+ 
+     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+@@ -1692,6 +1708,8 @@
+ 
+     move-result-object v7
+ 
++    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
++
+     const-string v8, "androidId"
+ 
+     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+@@ -2048,6 +2066,8 @@
+ 
+     move-result-object v7
+ 
++    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
++
+     const-string v8, "androidId"
+ 
+     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+@@ -5900,6 +5920,8 @@
+ 
+     move-result-object v7
+ 
++    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
++
+     const-string v8, "androidId"
+ 
+     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+@@ -6159,6 +6181,8 @@
+ 
+     move-result-object v7
+ 
++    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
++
+     const-string v8, "androidId"
+ 
+     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+--- a/MainActivity.smali
++++ b/MainActivity.smali
+@@ -632,6 +632,15 @@
+ 
+     invoke-super {p0, p1}, Landroid/app/Activity;->onCreate(Landroid/os/Bundle;)V
+ 
++    invoke-virtual {p0},Lcom/ibopro/ultra/MainActivity;->deviceType()Ljava/lang/String;
++    move-result-object v0
++    const-string v1,"_tv"
++    invoke-virtual {v0,v1},Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
++    move-result v0
++    if-nez v0,:keep_landscape
++    const/4 v0,0x2
++    invoke-virtual {p0,v0},Landroid/app/Activity;->setRequestedOrientation(I)V
++    :keep_landscape
+     :try_start_3
+     const v2, 0x1
+ 
+@@ -1221,8 +1230,21 @@
+ 
+     div-int/lit8 v8, v8, 0x64
+ 
++    invoke-virtual {v2},Landroid/view/View;->getHeight()I
++    move-result v9
++    invoke-virtual {v2},Landroid/view/View;->getWidth()I
++    move-result v5
++    if-le v9,v5,:wide92
++    mul-int/lit8 v5,v5,0x2
++    div-int/lit8 v5,v5,0x64
++    mul-int/lit8 v8,v9,0x3e
++    div-int/lit8 v8,v8,0x64
++    goto :gravity92
++    :wide92
++    mul-int/lit8 v5,v5,0x35
++    div-int/lit8 v5,v5,0x64
++    :gravity92
+     const/16 v9, 0x33
+-
+     iput v9, v4, Landroid/widget/FrameLayout$LayoutParams;->gravity:I
+ 
+     invoke-virtual {v2}, Landroid/view/View;->getWidth()I
+@@ -1414,3 +1436,12 @@
+ 
+     return-object v0
+ .end method
++
++.method public deviceType()Ljava/lang/String;
++    .locals 1
++    .annotation runtime Landroid/webkit/JavascriptInterface;
++    .end annotation
++    invoke-static {p0},Lcom/ibopro/ultra/DeviceProfile;->detect(Landroid/content/Context;)Ljava/lang/String;
++    move-result-object v0
++    return-object v0
++.end method

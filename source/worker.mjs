@@ -421,7 +421,9 @@ export default {async fetch(req,env,ctx){
  }
  if(row.kind==='user'){const obj=JSON.parse(row.data);obj.hasPassword=!!obj.secret;delete obj.secret;delete obj.password;row.data=JSON.stringify(obj)}
  }
- return Response.json({warning,tvLink,demoOutcome,rows:records},{headers:{'Cache-Control':'no-store'}})
+ let profiles=[]
+ try{profiles=(await db.prepare('SELECT mac,device_type FROM imperium_device_profiles').all()).results}catch{}
+ return Response.json({warning,tvLink,demoOutcome,profiles,rows:records},{headers:{'Cache-Control':'no-store'}})
  }
  if(path==='/'&&req.method==='GET')return new Response(page,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store'}})
  if(req.method!=='POST'||new URL(req.url).pathname!='/trial'||req.headers.get('content-type')!=='application/json'||req.headers.get('origin')!==new URL(req.url).origin)return new Response('',{status:403})

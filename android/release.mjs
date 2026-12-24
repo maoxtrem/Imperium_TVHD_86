@@ -4,7 +4,8 @@ import {fileURLToPath} from 'node:url'
 
 // Each build must be verified offline and bundled in both images. Keep 91 as the bootstrap.
 export const builds=[
- {code:91,name:'0.0.1',sha:'ed72dd53ae157a4d5b8a8fbb54d2e54079199cdf2dcd37d1acdb9b764d36b576',notes:'Versionado semántico y limpieza del instalador al abrir la aplicación actualizada.'}
+ {code:91,name:'0.0.1',sha:'ed72dd53ae157a4d5b8a8fbb54d2e54079199cdf2dcd37d1acdb9b764d36b576',notes:'Versionado semántico y limpieza del instalador al abrir la aplicación actualizada.'},
+ {code:92,name:'0.0.2',sha:'1669db311f3f10ea00ae53a95e8bbc984ab424e065de946da4f53b57516f5dad',notes:'Detección de Fire TV, Android TV, teléfono y tableta. Modo automático o manual y tipo de equipo junto a la MAC.'}
 ]
 export const releaseCode=builds.at(-1).code
 const paths=new Map()

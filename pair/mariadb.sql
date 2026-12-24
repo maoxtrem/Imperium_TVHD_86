@@ -27,3 +27,9 @@ CREATE TABLE IF NOT EXISTS demo_windows (
   started_at BIGINT NOT NULL,
   expires_at BIGINT NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+CREATE TABLE IF NOT EXISTS imperium_device_profiles (
+ mac VARCHAR(64) PRIMARY KEY,
+ device_type VARCHAR(16) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
