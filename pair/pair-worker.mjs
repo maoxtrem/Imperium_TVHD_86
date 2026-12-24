@@ -68,7 +68,7 @@ async function service(req,env){
  if(!user||!password||user.length>256||password.length>512)return json({error:'Revisa el usuario y la contraseña.'})
  const auto=!body.service||body.service==='auto'
  const server=auto?await loginProvider(db,services,user):services[choices.findIndex(x=>x.id===body.service)]
- if(!server)return json({error:auto?'No se pudo identificar la cuenta. Verifica tu usuario o contacta al administrador.':'Servicio cambiado. Actualiza los servidores.'})
+ if(!server)return json({error:auto?'Escanea el QR y selecciona tu proveedor en el móvil para vincular la cuenta.':'Servicio cambiado. Actualiza los servidores.'})
  const check=await verifyProvider(server,user,password)
  if(!check.valid)return json({error:check.error})
  // Use the account as part of the key. Reuse the old key only for its original owner.

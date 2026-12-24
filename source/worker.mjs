@@ -1,9 +1,9 @@
 async function pushDNS(env){
  const rows=(await env.DB.prepare("SELECT id,data FROM panel_records WHERE kind='dns' ORDER BY rowid").all()).results
  const config=rows.map(({id,data})=>{
- const {name,url}=JSON.parse(data)
+ const {name,url,loginPrefix}=JSON.parse(data)
  if(!validDNS(url)||!name.trim())throw Error('Revisa el nombre y la URL del servidor.')
- return {id,name:name.trim(),url:url.trim().replace(/\/+$/,'')}
+ return {id,loginPrefix:loginPrefix||'',name:name.trim(),url:url.trim().replace(/\/+$/,'')}
  })
  return bridge(env,{op:'dns',config})
 }
@@ -336,6 +336,8 @@ export default {async fetch(req,env,ctx){
  delete data.demoClear
  }
  if(kind==='dns'){
+ data.loginPrefix=String(data.loginPrefix||'').trim()
+ if(data.loginPrefix&&!/^[a-zA-Z0-9_.@+-]{2,64}$/.test(data.loginPrefix))return fail('El prefijo debe tener entre 2 y 64 caracteres, sin espacios.')
  if(data.webAgent!=null&&!validWebAgent(data.webAgent))return fail('El User-Agent admite hasta 200 caracteres ASCII sin saltos de línea.')
  data.webAgent=(data.webAgent||'').trim()
  if(typeof data.name!=='string'||!data.name.trim())return fail('Indica el nombre del servidor.')

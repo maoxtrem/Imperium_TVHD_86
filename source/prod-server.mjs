@@ -26,7 +26,7 @@ function envFor(request){return {DB:db,ASSETS:assets,PLAYLIST_KEY:process.env.PL
 http.createServer(async(incoming,outgoing)=>{try{
   const protocol=String(incoming.headers['x-forwarded-proto']||'http').split(',')[0],url=new URL(incoming.url||'/',`${protocol}://${incoming.headers.host||`localhost:${port}`}`)
   const host=String(incoming.headers.host||'').split(':')[0].toLowerCase()
-  if(host==='panel.imperiumtvhd.com' && ['/movil','/movil/start','/movil/send','/movil/poll','/movil/status'].includes(url.pathname))return await mobile(incoming,outgoing,url)
+  if(host==='panel.imperiumtvhd.com' && ['/movil','/movil/start','/movil/send','/movil/poll','/movil/status'].includes(url.pathname))return await mobile(incoming,outgoing,url,db)
   if(host==='panel.imperiumtvhd.com'&&!['/vs_vps.apk','/api/services'].includes(url.pathname)){const denied=adminOr401(incoming);if(denied){outgoing.writeHead(denied.status,Object.fromEntries(denied.headers));return outgoing.end(await denied.text())}}
   const manage=host==='panel.imperiumtvhd.com'&&url.pathname==='/admin/releases'
   if(manage&&Number(incoming.headers['content-length']||0)>12000){outgoing.writeHead(413);return outgoing.end()}

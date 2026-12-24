@@ -10,11 +10,11 @@ async function panelProviders(env) {
   const entries=[]
   for(const row of results){
     try{
-      const {url,name,webAgent}=JSON.parse(row.data)
+      const {url,name,webAgent,loginPrefix}=JSON.parse(row.data)
       if(!validDNS(url)||!name?.trim())continue
       const base=mediaDestination(url.trim())
       if((base.hostname.startsWith('[')||/^\d+(?:\.\d+){3}$/.test(base.hostname))&&!publicAddress(base.hostname))continue
-      entries.push({id:row.id,webAgent:validWebAgent(webAgent)?webAgent.trim():'',name:name.trim(),url:url.trim().replace(/\/+$/,''),origin:base.origin})
+      entries.push({id:row.id,loginPrefix,webAgent:validWebAgent(webAgent)?webAgent.trim():'',name:name.trim(),url:url.trim().replace(/\/+$/,''),origin:base.origin})
     }catch{continue}
   }
   return entries

@@ -1,3 +1,4 @@
+import {loginProvider,providerId} from '../pair/public-host.mjs'
 import QR from './qr.cjs'
 import {randomBytes} from 'node:crypto'
 const sessions=new Map()
@@ -12,7 +13,7 @@ function svg(url){
  for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))d+='M'+(x+4)+' '+(y+4)+'h1v1h-1z'
  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+(n+8)+' '+(n+8)+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path d="'+d+'"/></svg>'
 }
-export async function mobile(req,res,url){
+export async function mobile(req,res,url,db){
  const nonce=token()
  const finish=(status,data='',type='application/json')=>{
  res.writeHead(status,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'"})
@@ -21,7 +22,7 @@ export async function mobile(req,res,url){
  if(req.method==='GET'&&url.pathname==='/movil'){
  return finish(200,`<!doctype html><html lang="es"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Imperium TVHD</title>
  <style>
- *{box-sizing:border-box}body{margin:0;background:#0c0d11;color:#faf7ef;font:16px/1.4 system-ui,sans-serif;padding:5vw;text-align:center}
+ [hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:#0c0d11;color:#faf7ef;font:16px/1.4 system-ui,sans-serif;padding:5vw;text-align:center}
  main{margin:auto;max-width:430px;padding:clamp(16px,5vw,34px);background:linear-gradient(145deg,#25222a,#14151b 60%);border:1px solid #625136;border-radius:22px}
  h2{font-size:1.35em;margin:0 0 12px}p{color:#d5d0c6;font-size:.92em;margin:10px 0 18px}small{display:block;color:#efc476;font-weight:700;letter-spacing:.18em;font-size:.72em;margin-bottom:12px}
  form{text-align:left}label{display:block;font-weight:600;font-size:.9em;margin-bottom:6px}
@@ -38,6 +39,7 @@ export async function mobile(req,res,url){
  <form hidden id="login"><label for="user">Usuario</label><input id="user" autocomplete="username" required maxlength="128" autocapitalize="none" spellcheck="false">
  <label for="pass">Contraseña</label><div class="secret"><input id="pass" type="password" required maxlength="256" autocomplete="current-password">
  <button type="button" id="eye" aria-pressed="false" aria-label="Mostrar contraseña"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path d="M3 3L21 21"/></svg></button></div>
+ <label hidden id="choice">Proveedor<select id="provider" style="display:block;width:100%;font:inherit;padding:12px;margin:8px 0 16px;border-radius:10px"></select></label>
  <button>Iniciar sesión</button></form></main>
  <script nonce="${nonce}">
  const el=id=>document.getElementById(id),msg=el('msg'),form=el('login')
@@ -89,12 +91,24 @@ export async function mobile(req,res,url){
  history.replaceState(null,'','/movil')
  form.hidden=false
  msg.textContent='Envía tus datos solo si estás frente a tu propia TV.'
+ el('user').oninput=()=>{el('choice').hidden=true;el('provider').required=false;el('provider').replaceChildren()}
  form.onsubmit=async e=>{
  e.preventDefault()
  if(form.hidden)return
  reveal(false)
  form.hidden=true
- try{const ack=await post({action:'send',id,user:el('user').value.trim(),password:el('pass').value})
+ try{const ack=await post({action:'send',id,user:el('user').value.trim(),password:el('pass').value,service:el('provider').value})
+ if(ack.choices){
+ const select=el('provider')
+ select.replaceChildren(new Option('Selecciona tu proveedor',''))
+ for(const x of ack.choices)select.add(new Option(x.name,x.id))
+ el('choice').hidden=false
+ select.required=true
+ form.hidden=false
+ msg.textContent='Elige tu proveedor una vez para vincular esta cuenta. No necesitas escribir el DNS.'
+ select.focus()
+ return
+ }
  form.reset()
  if(!ack.receipt){msg.textContent='Pulsa Iniciar sesión en tu TV.';return}
  msg.textContent='Esperando la confirmación de la TV…'
@@ -127,7 +141,27 @@ export async function mobile(req,res,url){
  if(!s||s.expires<=Date.now())return finish(410)
  if(b.action==='status'&&s.receipt&&s.receipt===b.receipt)return finish(200,JSON.stringify({state:s.state}))
  if(b.action==='send'&&!s.receipt&&!s.data&&typeof b.user==='string'&&b.user.trim()&&b.user.length<=128&&typeof b.password==='string'&&b.password&&b.password.length<=256){
- s.data={user:b.user.trim(),password:b.password}
+ let service='auto'
+ if(s.auto&&db){
+ const {results}=await db.prepare("SELECT id,data FROM panel_records WHERE kind='dns'").all()
+ const services=results.map(({id,data})=>{
+ const {name,url,loginPrefix}=JSON.parse(data)
+ return {id,name,url:url.trim().replace(/\/+$/,''),loginPrefix}
+ })
+ if(services.length>1){
+ const choices=await Promise.all(services.map(async x=>({name:x.name+(x.url.startsWith('http:')?' · HTTP sin cifrar':''),id:await providerId(x)})))
+ if(b.service){
+ if(!choices.some(x=>x.id===b.service))return finish(409)
+ service=b.service
+ }else{
+ const found=await loginProvider(db,services,b.user.trim())
+ if(!found)return finish(200,JSON.stringify({choices}))
+ service=await providerId(found)
+ }
+ }
+ }
+ if(s.receipt||s.data||s.expires<=Date.now())return finish(409)
+ s.data={user:b.user.trim(),password:b.password,service}
  s.expires=Math.min(s.expires,Date.now()+20000)
  if(s.auto){
  s.receipt=token()

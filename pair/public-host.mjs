@@ -70,7 +70,37 @@ export async function loginProvider(db,services,username) {
   }
  }
  const matches=assigned.size?assigned:learned
- return matches.size===1?[...matches][0]:null
+ if(matches.size)return matches.size===1?[...matches][0]:null
+ if(!services.length)return null
+ // Prefixes are exclusive namespaces declared by the panel owner.
+ const prefixes=services.filter(s=>typeof s.loginPrefix==='string'&&s.loginPrefix.length>=2&&username.startsWith(s.loginPrefix))
+ if(prefixes.length)return prefixes.length===1?prefixes[0]:null
+ return directoryProvider(services,username)
+}
+
+// Optional operator-controlled routing API. Never send account passwords or follow redirects.
+async function directoryProvider(services,username){
+ const endpoint=process.env.IMPERIUM_DIRECTORY_URL
+ const token=process.env.IMPERIUM_DIRECTORY_TOKEN
+ if(!endpoint||!token)return null
+ try{
+  const url=new URL(endpoint)
+  if(url.protocol!=='https:'||url.search||url.hash||url.username||url.password)return null
+  const signal=AbortSignal.timeout(3000)
+  await verifyPublicHost(url,signal)
+  const response=await fetch(url,{method:'POST',redirect:'error',cache:'no-store',signal,
+   headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({username})})
+  if(response.status!==200)return null
+  let raw=''
+  for await(const chunk of response.body){
+   raw+=Buffer.from(chunk).toString('utf8')
+   if(raw.length>2048)return null
+  }
+  const {dns}=JSON.parse(raw)
+  if(typeof dns!=='string')return null
+  const found=services.filter(s=>s.url===dns.replace(/\/+$/,''))
+  return found.length===1?found[0]:null
+ }catch{return null}
 }
 
 export async function recordLogin(db,source,deviceMac,username,dns,expires){
