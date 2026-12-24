@@ -12,10 +12,11 @@ const port=Number(process.env.PORT||8787)
 const root=path.resolve(import.meta.dirname,'..')
 const clientDir=path.resolve(import.meta.dirname,'dist/client')
 // The signed artifact and its advertised release always use the same version code.
-import {releaseCode,apk} from '../android/release.mjs'
+import {releaseCode,releases} from '../android/release.mjs'
+const versions=releases(db)
 const assets={async fetch(request){
   const url=new URL(request.url)
-  if(url.pathname==='/vs_vps.apk')return new Response(request.method==='HEAD'?null:fs.createReadStream(apk),{headers:{'X-Imperium-Version-Code':String(releaseCode),'Content-Length':String(fs.statSync(apk).size),'Content-Type':'application/vnd.android.package-archive','Content-Disposition':'attachment; filename="vs_vps.apk"','Cache-Control':'no-store'}})
+  if(url.pathname==='/vs_vps.apk')return versions.download(request)
   const relative=decodeURIComponent(url.pathname).replace(/^\/+/,''),file=path.resolve(clientDir,relative)
   if(!file.startsWith(clientDir+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return new Response(null,{status:404})
   const types={'.html':'text/html;charset=utf-8','.js':'text/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp','.txt':'text/plain;charset=utf-8'}
@@ -27,12 +28,14 @@ http.createServer(async(incoming,outgoing)=>{try{
   const host=String(incoming.headers.host||'').split(':')[0].toLowerCase()
   if(host==='panel.imperiumtvhd.com' && ['/movil','/movil/start','/movil/send','/movil/poll','/movil/status'].includes(url.pathname))return await mobile(incoming,outgoing,url)
   if(host==='panel.imperiumtvhd.com'&&!['/vs_vps.apk','/api/services'].includes(url.pathname)){const denied=adminOr401(incoming);if(denied){outgoing.writeHead(denied.status,Object.fromEntries(denied.headers));return outgoing.end(await denied.text())}}
+  const manage=host==='panel.imperiumtvhd.com'&&url.pathname==='/admin/releases'
+  if(manage&&Number(incoming.headers['content-length']||0)>12000){outgoing.writeHead(413);return outgoing.end()}
   const chunks=[];if(!['GET','HEAD'].includes(incoming.method))for await(const chunk of incoming)chunks.push(chunk)
   const headers=new Headers();for(const [name,value] of Object.entries(incoming.headers))if(value!=null)headers.set(name,Array.isArray(value)?value.join(', '):value)
   const init={method:incoming.method,headers};if(!['GET','HEAD'].includes(incoming.method))init.body=Buffer.concat(chunks)
   const request=new Request(url,init)
   const forward=req=>site.fetch(req,envFor(incoming),{})
-  const response=host==='panel.imperiumtvhd.com'&&url.pathname==='/api/services'&&incoming.method==='POST'
+  const response=manage?await versions.admin(request):host==='panel.imperiumtvhd.com'&&url.pathname==='/api/services'&&incoming.method==='POST'
    ?await redeemMobile(request,forward):await forward(request)
   const responseHeaders=Object.fromEntries(response.headers),cookies=response.headers.getSetCookie?.();if(cookies?.length)responseHeaders['set-cookie']=cookies
   outgoing.writeHead(response.status,responseHeaders);if(incoming.method==='HEAD'||!response.body)return outgoing.end();Readable.fromWeb(response.body).pipe(outgoing)

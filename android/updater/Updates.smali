@@ -9,6 +9,8 @@
 .field private url:Ljava/lang/String;
 .field private mode:I
 .field private installed:I
+.field private required:I
+.field private remoteName:Ljava/lang/String;
 .field private remote:I
 .field private file:Ljava/io/File;
 .field private progress:Landroid/app/ProgressDialog;
@@ -105,6 +107,7 @@
  move-result-object v3
  iget v1,v3,Landroid/content/pm/PackageInfo;->versionCode:I
  iput v1,p0,Lcom/ibopro/ultra/Updates;->installed:I
+ invoke-static {v6,v0,v3},Lcom/ibopro/ultra/Updates;->clean(Landroid/content/Context;Landroid/content/pm/PackageManager;Landroid/content/pm/PackageInfo;)V
  new-instance v1,Ljava/net/URL;
  iget-object v2,p0,Lcom/ibopro/ultra/Updates;->url:Ljava/lang/String;
  invoke-direct {v1,v2},Ljava/net/URL;-><init>(Ljava/lang/String;)V
@@ -135,6 +138,15 @@
  invoke-virtual {v5,v1,v2},Ljava/net/URLConnection;->getHeaderFieldInt(Ljava/lang/String;I)I
  move-result v1
  iput v1,p0,Lcom/ibopro/ultra/Updates;->remote:I
+ const-string v1,"X-Imperium-Version-Name"
+ invoke-virtual {v5,v1},Ljava/net/URLConnection;->getHeaderField(Ljava/lang/String;)Ljava/lang/String;
+ move-result-object v1
+ iput-object v1,p0,Lcom/ibopro/ultra/Updates;->remoteName:Ljava/lang/String;
+ const-string v1,"X-Imperium-Required"
+ const/4 v2,0
+ invoke-virtual {v5,v1,v2},Ljava/net/URLConnection;->getHeaderFieldInt(Ljava/lang/String;I)I
+ move-result v1
+ iput v1,p0,Lcom/ibopro/ultra/Updates;->required:I
  goto :close
  :download
  invoke-direct {p0,v5,v3},Lcom/ibopro/ultra/Updates;->download(Ljava/net/HttpURLConnection;Landroid/content/pm/PackageInfo;)V
@@ -239,6 +251,11 @@
 
 .method public onClick(Landroid/content/DialogInterface;I)V
  .locals 4
+ const/4 v0,-0x2
+ if-ne p2,v0,:accept
+ invoke-direct {p0},Lcom/ibopro/ultra/Updates;->exitRequired()V
+ return-void
+ :accept
  sget-boolean v0,Lcom/ibopro/ultra/Updates;->busy:Z
  if-nez v0,:done
  const/4 v0,2
@@ -275,6 +292,7 @@
  iget-object v1,p0,Lcom/ibopro/ultra/Updates;->file:Ljava/io/File;
  if-nez v1,:install
  const-string v1,"No se pudo descargar o verificar la actualización. La versión instalada sigue intacta."
+ invoke-direct {p0},Lcom/ibopro/ultra/Updates;->exitRequired()V
  invoke-static {v0,v1},Lcom/ibopro/ultra/Updates;->toast(Landroid/app/Activity;Ljava/lang/String;)V
  return-void
  :install
@@ -290,12 +308,14 @@
  const/4 v4,1
  invoke-virtual {v3,v4},Landroid/content/Intent;->addFlags(I)Landroid/content/Intent;
  invoke-virtual {v0,v3},Landroid/app/Activity;->startActivity(Landroid/content/Intent;)V
+ invoke-direct {p0},Lcom/ibopro/ultra/Updates;->exitRequired()V
  :try_end
  .catch Ljava/lang/Exception; {:try_start .. :try_end} :failed
  return-void
  :failed
  move-exception v1
  const-string v1,"No se pudo abrir el instalador. Revisa el permiso de instalación para Imperium TVHD."
+ invoke-direct {p0},Lcom/ibopro/ultra/Updates;->exitRequired()V
  invoke-static {v0,v1},Lcom/ibopro/ultra/Updates;->toast(Landroid/app/Activity;Ljava/lang/String;)V
  return-void
  :check
@@ -314,14 +334,24 @@
  new-instance v4,Landroid/app/AlertDialog$Builder;
  invoke-direct {v4,v0},Landroid/app/AlertDialog$Builder;-><init>(Landroid/content/Context;)V
  const-string v5,"Imperium TVHD · Actualización disponible"
+ iget v6,p0,Lcom/ibopro/ultra/Updates;->required:I
+ if-eqz v6,:title
+ const-string v5,"Imperium TVHD · Actualización obligatoria"
+ :title
  invoke-virtual {v4,v5},Landroid/app/AlertDialog$Builder;->setTitle(Ljava/lang/CharSequence;)Landroid/app/AlertDialog$Builder;
  new-instance v5,Ljava/lang/StringBuilder;
  const-string v6,"Versión instalada: "
  invoke-direct {v5,v6},Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
- invoke-virtual {v5,v3},Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
+ const-string v3,"0.0.1"
+ invoke-virtual {v5,v3},Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
  const-string v6,"\nNueva versión: "
  invoke-virtual {v5,v6},Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
- invoke-virtual {v5,v2},Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
+ iget-object v6,p0,Lcom/ibopro/ultra/Updates;->remoteName:Ljava/lang/String;
+ if-nez v6,:named
+ invoke-static {v2},Ljava/lang/String;->valueOf(I)Ljava/lang/String;
+ move-result-object v6
+ :named
+ invoke-virtual {v5,v6},Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
  const-string v6,"\n\nElige Actualizar en el instalador para conservar tus listas y tu MAC. No desinstales la aplicación."
  invoke-virtual {v5,v6},Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
  invoke-virtual {v5},Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
@@ -329,10 +359,75 @@
  invoke-virtual {v4,v5},Landroid/app/AlertDialog$Builder;->setMessage(Ljava/lang/CharSequence;)Landroid/app/AlertDialog$Builder;
  const-string v5,"Descargar"
  invoke-virtual {v4,v5,p0},Landroid/app/AlertDialog$Builder;->setPositiveButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Landroid/app/AlertDialog$Builder;
+ iget v6,p0,Lcom/ibopro/ultra/Updates;->required:I
+ if-eqz v6,:optional
+ const/4 v6,0
+ invoke-virtual {v4,v6},Landroid/app/AlertDialog$Builder;->setCancelable(Z)Landroid/app/AlertDialog$Builder;
+ const-string v5,"Salir"
+ move-object v6,p0
+ goto :negative
+ :optional
  const-string v5,"Más tarde"
  const/4 v6,0
+ :negative
  invoke-virtual {v4,v5,v6},Landroid/app/AlertDialog$Builder;->setNegativeButton(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Landroid/app/AlertDialog$Builder;
  invoke-virtual {v4},Landroid/app/AlertDialog$Builder;->show()Landroid/app/AlertDialog;
  :done
+ return-void
+.end method
+
+.method private exitRequired()V
+ .locals 1
+ iget v0,p0,Lcom/ibopro/ultra/Updates;->required:I
+ if-eqz v0,:end
+ const/4 v0,0
+ sput-boolean v0,Lcom/ibopro/ultra/Updates;->prompted:Z
+ iget-object v0,p0,Lcom/ibopro/ultra/Updates;->a:Landroid/app/Activity;
+ invoke-virtual {v0},Landroid/app/Activity;->finish()V
+ :end
+ return-void
+.end method
+
+.method private static clean(Landroid/content/Context;Landroid/content/pm/PackageManager;Landroid/content/pm/PackageInfo;)V
+ .locals 4
+ :begin
+ invoke-virtual {p0},Landroid/content/Context;->getCacheDir()Ljava/io/File;
+ move-result-object v0
+ if-eqz v0,:end
+ new-instance v1,Ljava/io/File;
+ const-string v2,"updates/Imperium-update.apk"
+ invoke-direct {v1,v0,v2},Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+ invoke-virtual {v1},Ljava/io/File;->isFile()Z
+ move-result v0
+ if-eqz v0,:end
+ invoke-virtual {v1},Ljava/io/File;->getAbsolutePath()Ljava/lang/String;
+ move-result-object v0
+ const/16 v2,64
+ invoke-virtual {p1,v0,v2},Landroid/content/pm/PackageManager;->getPackageArchiveInfo(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;
+ move-result-object v0
+ if-eqz v0,:end
+ iget v2,v0,Landroid/content/pm/PackageInfo;->versionCode:I
+ iget v3,p2,Landroid/content/pm/PackageInfo;->versionCode:I
+ if-gt v2,v3,:end
+ iget-object v2,p2,Landroid/content/pm/PackageInfo;->packageName:Ljava/lang/String;
+ iget-object v3,v0,Landroid/content/pm/PackageInfo;->packageName:Ljava/lang/String;
+ invoke-virtual {v2,v3},Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+ move-result v2
+ if-eqz v2,:end
+ iget-object v2,p2,Landroid/content/pm/PackageInfo;->signatures:[Landroid/content/pm/Signature;
+ if-eqz v2,:end
+ array-length v3,v2
+ if-eqz v3,:end
+ iget-object v3,v0,Landroid/content/pm/PackageInfo;->signatures:[Landroid/content/pm/Signature;
+ invoke-static {v2,v3},Ljava/util/Arrays;->equals([Ljava/lang/Object;[Ljava/lang/Object;)Z
+ move-result v2
+ if-eqz v2,:end
+ invoke-virtual {v1},Ljava/io/File;->delete()Z
+ :finish
+ .catch Ljava/lang/Exception; {:begin .. :finish} :skip
+ goto :end
+ :skip
+ move-exception v0
+ :end
  return-void
 .end method

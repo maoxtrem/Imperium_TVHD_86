@@ -379,8 +379,48 @@ function renderActivity(){
  $('#tools').innerHTML='<button id="refresh-activity" type="button">Actualizar</button>'
  $('#refresh-activity').onclick=()=>sync().catch(error=>{$('#status').textContent=error.message})
 }
-function renderVersions(){
- host.innerHTML='<article><h2>Imperium TVHD 90</h2><p>Inicio de sesión con usuario y contraseña o código QR. El panel selecciona el proveedor asociado a la cuenta.</p><a class="gold" href="/vs_vps.apk" download>Descargar APK</a></article>' 
+async function renderVersions(){
+ host.innerHTML='<article id="releaseBox">Consultando versiones…</article>'
+ const box=document.getElementById('releaseBox')
+ try{
+  const url='/admin/releases'
+  const response=await fetch(url,{cache:'no-store'})
+  if(!response.ok)throw Error('No se pudo consultar la versión publicada.')
+  const {rows,staged}=await response.json()
+  const current=rows[0],builds=[current,...staged]
+  const date=r=>new Date(Number(r.published)).toLocaleString('es')
+  box.innerHTML='<h2>Imperium TVHD '+esc(current.name)+'</h2><p>Código Android '+current.code+' · Publicada el '+date(current)+'</p>'+
+   '<a class="gold" href="/vs_vps.apk" download>Descargar APK</a>'+
+   '<form id="releaseForm"><label>Versión<select id="releaseSelect">'+builds.map((r,i)=>'<option value="'+i+'">'+esc(r.name)+' · '+r.code+(i?(r.restoreOf?' · Recuperar código '+r.restoreOf:' · Lista para publicar'):' · En uso')+'</option>').join('')+'</select></label>'+
+   '<label>Actualización<select id="releasePolicy"><option value="0">Opcional</option><option value="1">Obligatoria</option></select></label>'+
+   '<label style="grid-column:1/-1">Cambios<textarea id="releaseNotes" rows="4" maxlength="1500" required style="width:100%"></textarea></label>'+
+   '<button id="saveRelease">Guardar cambios</button><button id="publishRelease" disabled>Publicar versión</button></form>'+
+   '<p role="status" id="releaseMessage"></p><p>La actualización obligatoria funciona desde 0.0.1. Fire TV requiere confirmar la instalación.</p>'+
+   (staged.length?'':'<p>No hay compilaciones nuevas. Para publicar o recuperar una versión anterior, prepara una APK firmada con código superior a '+current.code+' y despliega ambos servicios.</p>')+
+   '<h3>Historial de publicaciones</h3>'+rows.map(r=>'<article><strong>'+esc(r.name)+' · Código '+r.code+'</strong><p>'+date(r)+' · '+(r.mandatory?'Obligatoria':'Opcional')+'</p><p style="white-space:pre-wrap">'+esc(r.notes)+'</p><details><summary>SHA-256</summary><code style="overflow-wrap:anywhere">'+esc(r.sha)+'</code></details></article>').join('')
+  const q=id=>box.querySelector('#'+id),select=q('releaseSelect'),notes=q('releaseNotes'),policy=q('releasePolicy')
+  const save=q('saveRelease'),publish=q('publishRelease')
+  select.onchange=()=>{
+   const r=builds[select.selectedIndex]
+   publish.textContent=r.restoreOf?'Publicar restauración':'Publicar versión'; notes.value=r.notes||''
+   policy.value=r.mandatory?'1':'0'
+   save.disabled=r!==current
+   publish.disabled=r===current
+  }
+  select.onchange()
+  q('releaseForm').onsubmit=async e=>{
+   e.preventDefault()
+   const r=builds[select.selectedIndex],mandatory=policy.value==='1'
+   if((r!==current||mandatory)&&!confirm('¿Aplicar la versión '+r.name+' como '+(mandatory?'obligatoria':'opcional')+'?'))return
+   save.disabled=publish.disabled=true
+   try{
+    const reply=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:r===current?'save':'publish',code:r.code,current:current.code,revision:current.revision,notes:notes.value,mandatory})})
+    const result=await reply.json()
+    if(!reply.ok)throw Error(result.error||'No se pudo guardar.')
+    if(box.isConnected){await renderVersions();$('#status').textContent=r===current?'Cambios guardados.':'Versión publicada.'}
+   }catch(err){q('releaseMessage').textContent=err.message;save.disabled=r!==current;publish.disabled=r===current}
+  }
+ }catch(err){box.textContent=err.message}
 }
 
 function renderDemo(){
