@@ -8,6 +8,10 @@ La revisión parte del código fuente. Las fases 4, 5, 6 y 9 incluyen además co
 
 **Estado de cierre.** Las diez fases están documentadas. La fase 10 incluye pruebas locales con SQLite. La validación en MariaDB, la carga de los servicios desplegables y la reversión en dispositivos siguen pendientes.
 
+## Plan de implementación propuesto
+
+[Plan maestro de refactorización de la APK, Pair y el panel](PLAN-MAESTRO-REFACTORIZACION.md). Consolida las fases F1–F10 en el modelo lógico, la migración y las etapas E0–E8. La primera etapa propuesta es verificar la restauración y medir la versión estable en un laboratorio aislado. La implementación sigue pendiente.
+
 ## Índice y estado
 
 | Fase | Tema | Estado |
