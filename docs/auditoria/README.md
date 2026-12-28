@@ -2,7 +2,7 @@
 
 Este documento reúne el diagnóstico previo a la refactorización. El código de referencia es [95eb469](https://github.com/maoxtrem/Imperium_TVHD_86/tree/95eb4695c8c5985927a2907478669240ee228884) de `auth-unificada-86`. Fecha de revisión 27 de diciembre de 2026. APK de referencia 0.0.3, código 93.
 
-La revisión es estática. Los esquemas corresponden al repositorio. Faltan el inventario de la base desplegada, las pruebas en Fire TV y la validación con proveedores reales. Ninguna propuesta implica que se haya migrado producción.
+La revisión parte del código fuente. La fase 4 incluye además comprobaciones aisladas con datos ficticios. Los esquemas corresponden al repositorio. Faltan el inventario de la base desplegada, las pruebas en Fire TV y la validación con proveedores reales. Ninguna propuesta implica que se haya migrado producción.
 
 ## Índice y estado
 
@@ -11,8 +11,8 @@ La revisión es estática. Los esquemas corresponden al repositorio. Faltan el i
 | 1 | Arquitectura y datos | Documentada aquí |
 | 2 | [Autenticación, MAC, DNS y QR](fase-02-autenticacion.md) | Diagnóstico y criterios de prueba |
 | 3 | [Usuarios, listas, revocación y vencimientos](fase-03-usuarios-listas-vencimientos.md) | Diagnóstico y 16 pruebas propuestas |
-| 4 | Catálogo, categorías, películas y series | Siguiente |
-| 5 | Reproducción y rendimiento | Pendiente |
+| 4 | [Catálogo, categorías, películas y series](fase-04-catalogo-categorias-peliculas-series.md) | Diagnóstico, comprobaciones aisladas y 16 pruebas propuestas |
+| 5 | Reproducción y rendimiento | Siguiente |
 | 6 | Sincronización del panel y la APK | Pendiente |
 | 7 | Permisos, credenciales y seguridad | Pendiente |
 | 8 | Versiones y distribución | Pendiente |
