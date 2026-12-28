@@ -2,7 +2,7 @@
 
 Este documento reúne el diagnóstico previo a la refactorización. El código de referencia es [95eb469](https://github.com/maoxtrem/Imperium_TVHD_86/tree/95eb4695c8c5985927a2907478669240ee228884) de `auth-unificada-86`. Fecha de revisión 27 de diciembre de 2026. APK de referencia 0.0.3, código 93.
 
-La revisión parte del código fuente. Las fases 4, 5 y 6 incluyen además comprobaciones aisladas con datos ficticios. La fase 7 identifica la versión 86 en el manifiesto base. La fase 8 coteja hashes, manifiestos y certificados JAR de las APK guardadas 91–93. Queda pendiente validar la firma con apksigner y la descarga activa del VPS. Los esquemas corresponden al repositorio. Faltan el inventario de la base desplegada, las pruebas en Fire TV y la validación con proveedores reales. Ninguna propuesta implica que se haya migrado producción.
+La revisión parte del código fuente. Las fases 4, 5, 6 y 9 incluyen además comprobaciones aisladas con datos ficticios. La fase 7 identifica la versión 86 en el manifiesto base. La fase 8 coteja hashes, manifiestos y certificados JAR de las APK guardadas 91–93. Queda pendiente validar la firma con apksigner y la descarga activa del VPS. Los esquemas corresponden al repositorio. Faltan el inventario de la base desplegada, las pruebas en Fire TV y la validación con proveedores reales. Ninguna propuesta implica que se haya migrado producción.
 
 **Alcance desde la fase 5.** El trabajo se concentra en la APK, Pair y el panel. El bloqueo de la IP del VPS por el proveedor en el Web Player sigue pendiente de investigación separada.
 
@@ -18,8 +18,8 @@ La revisión parte del código fuente. Las fases 4, 5 y 6 incluyen además compr
 | 6 | [Sincronización del panel, Pair y la APK](fase-06-sincronizacion-panel-pair-apk.md) | Diagnóstico, comprobaciones aisladas y 16 pruebas propuestas |
 | 7 | [Permisos, credenciales y seguridad](fase-07-permisos-credenciales-seguridad.md) | Manifiesto base, diagnóstico y 16 pruebas propuestas |
 | 8 | Versiones y distribución | Siguiente |
-| 9 | Navegación y accesibilidad | Siguiente |
-| 10 | Pruebas integrales, carga y reversión | Pendiente |
+| 9 | [Navegación, control remoto y accesibilidad de la APK](fase-09-navegacion-control-remoto-accesibilidad.md) | 4 comprobaciones aisladas y 20 pruebas propuestas |
+| 10 | Pruebas integrales, carga y reversión | Siguiente |
 
 ## Fase 1 · Arquitectura y modelo actual
 
