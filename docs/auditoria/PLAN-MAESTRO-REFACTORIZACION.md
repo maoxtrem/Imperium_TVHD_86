@@ -20,6 +20,8 @@ Conservar inicialmente /api/services como entrada compatible y el puente interno
 
 ## 2. Acceso esperado en una TV compartida
 
+[Investigación complementaria de múltiples DNS](investigacion-multiples-dns.md). Antes de E3, clasificar las API en E0, preparar el directorio por ámbito en E1 y ensayar su sincronización en E2. Una coincidencia única con cobertura parcial no basta para decidir el destino. Si hay ambigüedad, usar elección explícita o asignación del intento.
+
 ```mermaid
 flowchart TD
     A["Abrir APK y reconocer equipo"] --> B{"¿Hay lista seleccionada autorizada?"}
