@@ -2,7 +2,7 @@
 
 Este documento reúne el diagnóstico previo a la refactorización. El código de referencia es [95eb469](https://github.com/maoxtrem/Imperium_TVHD_86/tree/95eb4695c8c5985927a2907478669240ee228884) de `auth-unificada-86`. Fecha de revisión 27 de diciembre de 2026. APK de referencia 0.0.3, código 93.
 
-La revisión parte del código fuente. Las fases 4, 5 y 6 incluyen además comprobaciones aisladas con datos ficticios. Los esquemas corresponden al repositorio. Faltan el inventario de la base desplegada, las pruebas en Fire TV y la validación con proveedores reales. Ninguna propuesta implica que se haya migrado producción.
+La revisión parte del código fuente. Las fases 4, 5 y 6 incluyen además comprobaciones aisladas con datos ficticios. La fase 7 identifica la versión 86 en el manifiesto base. Falta cotejar el binario firmado 93. Los esquemas corresponden al repositorio. Faltan el inventario de la base desplegada, las pruebas en Fire TV y la validación con proveedores reales. Ninguna propuesta implica que se haya migrado producción.
 
 **Alcance desde la fase 5.** El trabajo se concentra en la APK, Pair y el panel. El bloqueo de la IP del VPS por el proveedor en el Web Player sigue pendiente de investigación separada.
 
@@ -16,8 +16,8 @@ La revisión parte del código fuente. Las fases 4, 5 y 6 incluyen además compr
 | 4 | [Catálogo, categorías, películas y series](fase-04-catalogo-categorias-peliculas-series.md) | Diagnóstico, comprobaciones aisladas y 16 pruebas propuestas |
 | 5 | [Reproducción y rendimiento de la APK y el panel](fase-05-reproduccion-rendimiento-apk-panel.md) | Simulaciones aisladas y 18 pruebas propuestas |
 | 6 | [Sincronización del panel, Pair y la APK](fase-06-sincronizacion-panel-pair-apk.md) | Diagnóstico, comprobaciones aisladas y 16 pruebas propuestas |
-| 7 | Permisos, credenciales y seguridad | Siguiente |
-| 8 | Versiones y distribución | Pendiente |
+| 7 | [Permisos, credenciales y seguridad](fase-07-permisos-credenciales-seguridad.md) | Manifiesto base, diagnóstico y 16 pruebas propuestas |
+| 8 | Versiones y distribución | Siguiente |
 | 9 | Navegación y accesibilidad | Pendiente |
 | 10 | Pruebas integrales, carga y reversión | Pendiente |
 
