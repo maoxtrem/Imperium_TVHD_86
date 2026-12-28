@@ -12,6 +12,10 @@ La revisión parte del código fuente. Las fases 4, 5, 6 y 9 incluyen además co
 
 [Plan maestro de refactorización de la APK, Pair y el panel](PLAN-MAESTRO-REFACTORIZACION.md). Consolida las fases F1–F10 en el modelo lógico, la migración y las etapas E0–E8. La primera etapa propuesta es verificar la restauración y medir la versión estable en un laboratorio aislado. La implementación sigue pendiente.
 
+### Investigación complementaria para E0–E3
+
+[Múltiples DNS, sincronización de usuarios por API y resolución de duplicados](investigacion-multiples-dns.md). Incluye proveedores sin API, seis comprobaciones aisladas y 18 casos de aceptación propuestos.
+
 ## Índice y estado
 
 | Fase | Tema | Estado |
