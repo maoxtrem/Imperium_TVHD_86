@@ -6,6 +6,8 @@ La revisión parte del código fuente. Las fases 4, 5, 6 y 9 incluyen además co
 
 **Alcance desde la fase 5.** El trabajo se concentra en la APK, Pair y el panel. El bloqueo de la IP del VPS por el proveedor en el Web Player sigue pendiente de investigación separada.
 
+**Estado de cierre.** Las diez fases están documentadas. La fase 10 incluye pruebas locales con SQLite. La validación en MariaDB, la carga de los servicios desplegables y la reversión en dispositivos siguen pendientes.
+
 ## Índice y estado
 
 | Fase | Tema | Estado |
@@ -17,9 +19,9 @@ La revisión parte del código fuente. Las fases 4, 5, 6 y 9 incluyen además co
 | 5 | [Reproducción y rendimiento de la APK y el panel](fase-05-reproduccion-rendimiento-apk-panel.md) | Simulaciones aisladas y 18 pruebas propuestas |
 | 6 | [Sincronización del panel, Pair y la APK](fase-06-sincronizacion-panel-pair-apk.md) | Diagnóstico, comprobaciones aisladas y 16 pruebas propuestas |
 | 7 | [Permisos, credenciales y seguridad](fase-07-permisos-credenciales-seguridad.md) | Manifiesto base, diagnóstico y 16 pruebas propuestas |
-| 8 | Versiones y distribución | Siguiente |
+| 8 | [Versiones y distribución de la APK](fase-08-versiones-distribucion-apk.md) | Cotejo de APK 91–93 y 18 pruebas propuestas |
 | 9 | [Navegación, control remoto y accesibilidad de la APK](fase-09-navegacion-control-remoto-accesibilidad.md) | 4 comprobaciones aisladas y 20 pruebas propuestas |
-| 10 | Pruebas integrales, carga y reversión | Siguiente |
+| 10 | [Pruebas integrales, carga y reversión](fase-10-pruebas-integrales-carga-reversion.md) | Ensayo local, 16 recorridos y 6 perfiles de carga propuestos |
 
 ## Fase 1 · Arquitectura y modelo actual
 
