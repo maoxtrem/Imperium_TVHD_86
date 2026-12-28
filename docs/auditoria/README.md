@@ -10,8 +10,8 @@ La revisión es estática. Los esquemas corresponden al repositorio. Faltan el i
 |---|---|---|
 | 1 | Arquitectura y datos | Documentada aquí |
 | 2 | [Autenticación, MAC, DNS y QR](fase-02-autenticacion.md) | Diagnóstico y criterios de prueba |
-| 3 | Cuentas, listas, revocación y vencimientos | Siguiente |
-| 4 | Catálogo, categorías, películas y series | Pendiente |
+| 3 | [Usuarios, listas, revocación y vencimientos](fase-03-usuarios-listas-vencimientos.md) | Diagnóstico y 16 pruebas propuestas |
+| 4 | Catálogo, categorías, películas y series | Siguiente |
 | 5 | Reproducción y rendimiento | Pendiente |
 | 6 | Sincronización del panel y la APK | Pendiente |
 | 7 | Permisos, credenciales y seguridad | Pendiente |
