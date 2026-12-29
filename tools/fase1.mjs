@@ -34,7 +34,7 @@ function unpack(secret, context, encrypted) {
 export function project(input, secret) {
   const tables = Object.fromEntries(['devices','providers','endpoints','accounts','device_accounts',
     'sources','playlists','demo_windows','pending_assignments','legacy_map'].map(name=>[name,[]]))
-  const issues = {}
+  const issues = {}, warnings = {}, expiries = new Map()
   const issue = key => { issues[key]=(issues[key]||0)+1 }
   const inspect = fn => { try {fn()} catch(e) {issue(e.phase1||'invalid_record')} }
   const map = (source,key,target,ref) => tables.legacy_map.push({
@@ -83,9 +83,9 @@ export function project(input, secret) {
         tables.accounts.push(row)
       }
       if (kind==='tv') {
-        const row=accounts.get(account)
-        if (row.external_until_ms && end && row.external_until_ms!==end) issue('conflicting_expiry')
-        if (end) row.external_until_ms=end
+        // An observation is tied to a source, not proof of the latest subscription.
+        if (!expiries.has(account)) expiries.set(account,new Set())
+        expiries.get(account).add(end)
       }
       link=id('link',d.ref,account)
       if (!links.has(link)) {
@@ -132,6 +132,15 @@ export function project(input, secret) {
       add(d,'tv',row.id,item,provider,null,null,millis(item.until))
     } else add(d,'manual',row.id,item,null,null,null,null)
   })
+  for (const [account,values] of expiries) {
+    const row=accounts.get(account)
+    if (values.size===1) row.external_until_ms=values.values().next().value
+    else {
+      // Keep every source date. Neither MAX nor iteration order proves renewal.
+      row.identity_state='needs_revalidation'
+      warnings.expiry_revalidation=(warnings.expiry_revalidation||0)+1
+    }
+  }
   for (const w of input.demos) inspect(()=>{
     const d=devices.get(w.device)
     check(d,'orphan_demo')
@@ -140,7 +149,7 @@ export function project(input, secret) {
     map('demo_windows',w.device,'demo',d.ref)
   })
   // Unassigned panel rows and login history are not evidence of an active grant.
-  return {tables,report:{issues,unassignedPanelUsers:tables.pending_assignments.length,
+  return {tables,report:{issues,warnings,unassignedPanelUsers:tables.pending_assignments.length,
     counts:Object.fromEntries(Object.entries(tables).map(([k,v])=>[k,v.length]))}}
 }
 
@@ -181,6 +190,8 @@ export async function migrate(query,secret,apply=false,maria=false) {
       }
       check(fingerprint(await query('SELECT * FROM '+dest))===fingerprint(rows),'projection_drift')
     }
+    // Runtime requests are independent of the immutable legacy snapshot.
+    report.loginRequests=Number((await query('SELECT COUNT(*) AS n FROM f1_login_requests'))[0].n)
     await query('COMMIT')
     return {...report,status:'verified',inserted}
   } catch(e) {await query('ROLLBACK');throw e}

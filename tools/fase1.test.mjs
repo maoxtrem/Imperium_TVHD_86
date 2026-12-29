@@ -151,9 +151,102 @@ test('MariaDB: isolated empty lab only',{skip:process.env.F1_MARIA_TEST!=='yes'}
       await run('INSERT INTO '+name+' ('+keys.join(',')+') VALUES ('+keys.map(()=>'?').join(',')+')',keys.map(k=>row[k]))
     }
   }
+  await threeTVs(run,[3000,1000,2000])
   const first=await migrate(run,secret,true,true)
   assert.equal(first.status,'verified')
-  assert.equal(first.counts.playlists,4)
+  assert.equal(first.counts.playlists,7)
+  await verifyShared(run,true)
+  await verifyRequests(run,true)
   assert.equal((await migrate(run,secret,true,true)).inserted,0)
-  assert.equal((await run('SELECT * FROM devices')).length,1)
+  assert.equal((await run('SELECT * FROM devices')).length,4)
+})
+
+import {requestLogin,expireRequests} from './fase1-requests.mjs'
+
+async function threeTVs(run,ends,manual=false){
+  for(const n of [1,2,3]){
+    const device='test-device-'+n,mac='02:AA:BB:CC:DD:0'+n
+    const entry={id:'shared',server:'a',origin:'https://a.invalid',type:'xc',
+      url:'https://a.invalid/get.php?username=shared&password=FAKE_PASSWORD',until:ends[n-1]}
+    const client='client-'+n
+    const payload=manual?packed(mac,{assignments:[{client,playlist:entry,expires:entry.until}]}):null
+    await run('INSERT INTO devices(mac,device,proof,seen,mode,payload) VALUES(?,?,?,?,?,?)',
+      [mac,device,'555555',123,manual?'live':'pending',payload])
+    if(manual) await run('INSERT INTO panel_records(id,kind,data) VALUES(?,?,?)',
+      [client,'user',JSON.stringify({username:'shared',dns:'a',mac})])
+    else await run('INSERT INTO tv_lists(device,id,payload) VALUES(?,?,?)',[device,entry.id,packed(mac+entry.id,entry)])
+  }
+}
+
+async function verifyShared(run,maria=false,manual=false){
+  const result=await migrate(run,secret,true,maria)
+  assert.equal(result.status,'verified')
+  const accounts=await run("SELECT * FROM f1_accounts WHERE username_key='shared'")
+  assert.equal(accounts.length,1)
+  const [account]=accounts
+  const links=await run('SELECT * FROM f1_device_accounts WHERE account_id=?',[account.id])
+  assert.equal(new Set(links.map(l=>l.device_id)).size,3)
+  const rows=await run('SELECT s.ends_ms FROM f1_device_accounts a JOIN f1_sources s ON s.link_id=a.id JOIN f1_playlists p ON p.source_id=s.id WHERE a.account_id=? ORDER BY s.ends_ms',[account.id])
+  assert.deepEqual(rows.map(r=>r.ends_ms),[1000,2000,3000])
+  assert.equal(account.external_until_ms,null)
+  if(!manual){
+    assert.equal(result.warnings.expiry_revalidation,1)
+    assert.equal(account.identity_state,'needs_revalidation')
+  }
+  assert.equal((await migrate(run,secret,true,maria)).inserted,0)
+}
+
+for(const manual of [true,false])test('one account, three devices and distinct windows: '+(manual?'panel':'TV'),async t=>{
+  const {query}=fixture(t)
+  await threeTVs(query,[3000,1000,2000],manual)
+  await verifyShared(query,false,manual)
+})
+
+test('three devices with identical external evidence keep one shared expiry',async t=>{
+  const {query}=fixture(t)
+  await threeTVs(query,[3000,3000,3000])
+  const result=await migrate(query,secret,true)
+  assert.deepEqual(result.warnings,{})
+  assert.equal(query("SELECT external_until_ms FROM f1_accounts WHERE username_key='shared'")[0].external_until_ms,3000)
+})
+
+async function verifyRequests(query,maria=false){
+  const devices=await query('SELECT id FROM f1_devices ORDER BY id')
+  const attempt={deviceId:devices[0].id,username:'shared',operationId:'fake-operation-001',expiresMs:1000}
+  const first=await requestLogin(query,attempt,100)
+  assert.deepEqual(await requestLogin(query,attempt,200),first)
+  await assert.rejects(requestLogin(query,{...attempt,username:'other'},200),/attempt_conflict/)
+  await assert.rejects(requestLogin(query,{...attempt,password:'FAKE'},200),/invalid_attempt/)
+  const second=await requestLogin(query,{...attempt,deviceId:devices[1].id},200)
+  assert.notEqual(first.id,second.id)
+  await expireRequests(query,1000)
+  const result=await migrate(query,secret,true,maria)
+  assert.equal(result.loginRequests,2)
+  assert.equal(result.inserted,0)
+  assert.equal((await query("SELECT * FROM f1_login_requests WHERE request_state='expired'")).length,2)
+}
+
+test('explicit requests, replay protection, expiry and no implicit grants',async t=>{
+  const {query}=fixture(t)
+  await threeTVs(query,[3000,1000,2000])
+  await migrate(query,secret,true)
+  await verifyRequests(query)
+})
+
+test('a copied administrative assignment cannot authorize another MAC',async t=>{
+  const {query}=fixture(t)
+  await threeTVs(query,[1000,2000,3000],true)
+  query("UPDATE panel_records SET data=json_set(data,'$.mac','02:AA:BB:CC:DD:01') WHERE id='client-2'")
+  const result=await migrate(query,secret,true)
+  assert.equal(result.status,'blocked')
+  assert.equal(result.issues.panel_owner_mismatch,1)
+  assert.equal(query('SELECT * FROM f1_device_accounts').length,0)
+})
+
+test('unknown and known expiry cannot silently grant the known date',async t=>{
+  const {query}=fixture(t)
+  await threeTVs(query,[0,3000,0])
+  const r=await migrate(query,secret,true)
+  assert.equal(r.warnings.expiry_revalidation,1)
+  assert.equal(query("SELECT external_until_ms FROM f1_accounts WHERE username_key='shared'")[0].external_until_ms,null)
 })
