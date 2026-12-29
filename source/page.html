@@ -81,13 +81,14 @@ const fields=(spec,obj)=>Object.entries(spec).map(([k,v])=>{
  return '<label>'+label+(type==='select'?'<select name="'+k+'">'+options.map(([val,title])=>'<option value="'+esc(val)+'" '+(val===obj[k]?'selected':'')+'>'+esc(title)+'</option>').join('')+'</select>':'<input name="'+k+'" type="'+type+'" value="'+esc(obj[k])+'" maxlength="'+(k==='demoPlaylist'?4096:250)+'" '+(['name','mac','until','hours','length','limit'].includes(k)?'required ':'')+(type==='number'?'min="1" max="'+(k==='length'?32:k==='limit'?100:8760)+'"':'')+'>')+'</label>'
 }).join('')
 const deviceNames=new Map([['fire_tv','Fire TV'],['android_tv','Android TV'],['phone','Teléfono'],['tablet','Tableta']])
-let profiles=new Map()
+let phase2Enabled=false,profiles=new Map()
 const deviceName=x=>x.source==='web'?'Web Player':deviceNames.get(x.deviceType||profiles.get(x.mac))||'Sin identificar'
 async function sync(body={action:'list'}){
  const r=await fetch('/panel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
  if(!r.ok)throw Error('No se pudo guardar. Revisa la conexión.')
  const j=await r.json();if(j.error)throw Error(j.error)
  const items=k=>j.rows.filter(x=>x.kind===k).map(x=>({...JSON.parse(x.data),id:x.id}))
+ phase2Enabled=j.phase2===true
  profiles=new Map((j.profiles||[]).map(p=>[p.mac,p.device_type]))
  users=items('user');servers=items('dns')
  const signature=x=>JSON.stringify([x.mac,x.username,x.dns])
@@ -518,6 +519,54 @@ function renderDemo(){
  host.append(card)
  if(prefs.demoPlaylistSaved)card.append(remove())
 }
+async function accessDesk(){
+ const box=document.createElement('article')
+ host.prepend(box)
+ const send=async body=>{
+   const r=await fetch('/panel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+   const result=await r.json()
+   if(!r.ok||result.error)throw Error(result.error||'Operación no disponible.')
+   return result
+ }
+ async function load(){
+   box.textContent='Consultando solicitudes…'
+   try{
+     const {requests,choices}=await send({action:'phase2List'})
+     box.innerHTML='<h3>Vinculación de TV</h3><p>Asignar el servicio permite al usuario volver a iniciar sesión. La contraseña se comprueba en la TV.</p><button type="button">Actualizar solicitudes</button> <button type="button">Sincronizar directorio API</button><p role="status"></p>'
+     const [reload,refresh]=box.querySelectorAll('button')
+     const status=box.querySelector('[role=status]')
+     reload.onclick=load
+     refresh.onclick=async()=>{
+       refresh.disabled=true
+       try{const result=await send({action:'phase2Refresh'});status.textContent='Directorio sincronizado · '+result.count+' registros'}
+       catch(e){status.textContent=e.message}
+       finally{refresh.disabled=false}
+     }
+     if(!requests.length)status.textContent='Sin solicitudes pendientes.'
+     for(const row of requests){
+       const item=document.createElement('p')
+       item.textContent=row.username_key+' · '+row.mac+' · '+(deviceNames.get(row.device_type)||'TV')+' · hasta '+new Date(row.expires_ms).toLocaleTimeString()+' '
+       box.append(item)
+       if(row.request_state==='assigned'){item.append('Asignada · esperando inicio de sesión');continue}
+       const select=document.createElement('select')
+       select.setAttribute('aria-label','Servicio para '+row.username_key)
+       select.add(new Option('Elegir servicio',''))
+       for(const s of choices)select.add(new Option(s.name,s.id))
+       const assign=document.createElement('button')
+       assign.textContent='Asignar'
+       assign.disabled=true
+       select.onchange=()=>{assign.disabled=!select.value}
+       assign.onclick=async()=>{
+         assign.disabled=true
+         try{await send({action:'phase2Assign',id:row.id,data:{service:select.value}});await load()}
+         catch(e){status.textContent=e.message;assign.disabled=false}
+       }
+       item.append(select,assign)
+     }
+   }catch(e){box.textContent='Error al consultar las solicitudes. '+e.message}
+ }
+ await load()
+}
 function render(){
  $('nav').innerHTML=names.map((n,i)=>([0,7,12].includes(i)?'<small>'+groups[[0,7,12].indexOf(i)]+'</small>':'')+'<button class="'+(tab===i?'active':'')+'"><b>'+icons[i]+'</b>'+n+'</button>').join('')
  document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{$('aside').classList.remove('open');tab=i;page=0;history.replaceState(null,'',i===15?'/activar':i===14?'/descarga':i===0?'/usuarios':i===4?'/configurar-demo':'/');render()})
@@ -541,6 +590,7 @@ function render(){
  const info=document.createElement('p');info.textContent='Al guardar, el panel envía el DNS automáticamente. La app recibe los servicios al abrir el inicio de sesión. Si hay uno, se selecciona automáticamente. Usa la URL base del proveedor. Los cambios de dirección requieren un nuevo inicio de sesión.';host.prepend(info)
  }
  $('#search').oninput=()=>{page=0;draw()};draw()
+ if(phase2Enabled&&tab===0)accessDesk()
 }
 $('#menu').onclick=()=>$('aside').classList.toggle('open')
 $('main').addEventListener('click',e=>{if(e.target!==$('#menu'))$('aside').classList.remove('open')})

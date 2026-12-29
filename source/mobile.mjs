@@ -1,3 +1,4 @@
+import {directoryChoice} from '../pair/phase2.mjs'
 import {loginProvider,providerId} from '../pair/public-host.mjs'
 import QR from './qr.cjs'
 import {randomBytes} from 'node:crypto'
@@ -148,13 +149,16 @@ export async function mobile(req,res,url,db){
  const {name,url,loginPrefix}=JSON.parse(data)
  return {id,name,url:url.trim().replace(/\/+$/,''),loginPrefix}
  })
- if(services.length>1){
+ const phase2=process.env.IMPERIUM_PHASE2==='1'
+ if(phase2&&!services.length)return finish(409)
+ if(services.length>1||phase2){
  const choices=await Promise.all(services.map(async x=>({name:x.name+(x.url.startsWith('http:')?' · HTTP sin cifrar':''),id:await providerId(x)})))
  if(b.service){
  if(!choices.some(x=>x.id===b.service))return finish(409)
  service=b.service
  }else{
- const found=await loginProvider(db,services,b.user.trim())
+ // The mobile browser does not know the TV identity. Never consult another TV's login.
+ const found=phase2?await directoryChoice(db,services,b.user.trim(),Date.now()):await loginProvider(db,services,b.user.trim())
  if(!found)return finish(200,JSON.stringify({choices}))
  service=await providerId(found)
  }
@@ -172,8 +176,8 @@ export async function mobile(req,res,url,db){
  }
  if(b.action==='poll'&&s.key===b.key){
  if(s.auto){
- const ready=!!s.data&&!s.delivered
- if(ready)s.delivered=true
+ const ready=!!s.data&&(!s.delivered||Date.now()-s.deliveredAt>=5000)
+ if(ready){s.delivered=true;s.deliveredAt=Date.now()}
  return finish(200,JSON.stringify({ready,state:s.state}))
  }
  if(s.data)sessions.delete(b.id)

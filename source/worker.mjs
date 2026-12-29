@@ -212,6 +212,11 @@ export default {async fetch(req,env,ctx){
  const {action,id,kind,data}=await req.json()
  const db=env.DB, fail=error=>Response.json({error})
  let warning,tvLink,pairCode,demoOutcome
+ if(['phase2List','phase2Assign','phase2Refresh'].includes(action)){
+   if(!env.PHASE2||!env.ADMIN_AUTHENTICATED||host!=='panel.imperiumtvhd.com')return new Response(null,{status:403})
+   try{return Response.json(await bridge(env,{op:action,requestId:id,service:data?.service}),{headers:{'Cache-Control':'no-store'}})}
+   catch{return fail('No se pudo completar la operación de vinculación. Actualiza el panel.')}
+ }
  if(action==='accountDates')return lookupAccountDates(req,env,data)
  if(action==='demoStatus'||action==='demoInventory'){
  try{return Response.json(await bridge(env,{op:action}),{headers:{'Cache-Control':'no-store'}})}
@@ -425,7 +430,7 @@ export default {async fetch(req,env,ctx){
  }
  let profiles=[]
  try{profiles=(await db.prepare('SELECT mac,device_type FROM imperium_device_profiles').all()).results}catch{}
- return Response.json({warning,tvLink,demoOutcome,profiles,rows:records},{headers:{'Cache-Control':'no-store'}})
+ return Response.json({phase2:!!env.PHASE2,warning,tvLink,demoOutcome,profiles,rows:records},{headers:{'Cache-Control':'no-store'}})
  }
  if(path==='/'&&req.method==='GET')return new Response(page,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store'}})
  if(req.method!=='POST'||new URL(req.url).pathname!='/trial'||req.headers.get('content-type')!=='application/json'||req.headers.get('origin')!==new URL(req.url).origin)return new Response('',{status:403})

@@ -1,4 +1,5 @@
 import {verifyPublicHost,providerId,verifyProvider,loginProvider,recordLogin} from './public-host.mjs'
+import * as phase2 from './phase2.mjs'
 async function catalog(env){
  const row=await env.DB.prepare('SELECT config FROM tv_settings WHERE id=2').first()
  return JSON.parse(row?.config||env.INITIAL_SERVICES||'[]')
@@ -19,6 +20,7 @@ async function service(req,env){
    await db.prepare('INSERT INTO imperium_device_profiles(mac,device_type) VALUES(?,?) ON CONFLICT(mac) DO UPDATE SET device_type=excluded.device_type').bind(row.mac,body.deviceType).run()
   }catch{console.warn('Device type not saved')}
  }
+ const deviceId=env.PHASE2?await phase2.register(db,device,mac,body.deviceType,now):null
  const cfg=await settings(db)
  const deviceLabel='MAC  '+mac+'    ·    Clave  '+proof
  if(body.action==='demo'){
@@ -67,7 +69,12 @@ async function service(req,env){
  const user=String(body.user||'').trim(),password=String(body.password||'')
  if(!user||!password||user.length>256||password.length>512)return json({error:'Revisa el usuario y la contraseña.'})
  const auto=!body.service||body.service==='auto'
- const server=auto?await loginProvider(db,services,user):services[choices.findIndex(x=>x.id===body.service)]
+ const server=env.PHASE2?await phase2.resolve(db,services,deviceId,user,body.service,now)
+   :auto?await loginProvider(db,services,user):services[choices.findIndex(x=>x.id===body.service)]
+ if(env.PHASE2&&!server&&auto) {
+   await phase2.pending(db,deviceId,user,now)
+   return json({pending:true,error:'Escanea el QR para elegir tu servicio o solicita la asignación en el panel y vuelve a iniciar sesión.'})
+ }
  if(!server)return json({error:auto?'Escanea el QR y selecciona tu proveedor en el móvil para vincular la cuenta.':'Servicio cambiado. Actualiza los servidores.'})
  const check=await verifyProvider(server,user,password)
  if(!check.valid)return json({error:check.error})
@@ -82,8 +89,13 @@ async function service(req,env){
  }
  const entry={id:k,until:check.until,name:server.name,type:'xc',is_protected:'0',server:server.id,origin:server.url,url:server.url.replace(/\/+$/,'')+'/get.php?username='+encodeURIComponent(user)+'&password='+encodeURIComponent(password)+'&type=m3u_plus&output=ts'}
  const val=await crypt(env.PAIR_SECRET,row.mac+k,entry)
- await env.DB.prepare('INSERT OR REPLACE INTO tv_lists(device,id,payload) VALUES(?,?,?)').bind(device,k,val).run()
- await recordLogin(db,'tv',row.mac,user,server.id,check.until)
+ const persist=async tx=>{
+   if(env.PHASE2)await phase2.confirm(tx,services,deviceId,user,server,k,check.until)
+   await tx.prepare('INSERT OR REPLACE INTO tv_lists(device,id,payload) VALUES(?,?,?)').bind(device,k,val).run()
+   await recordLogin(tx,'tv',row.mac,user,server.id,check.until)
+ }
+ if(env.PHASE2)await db.transaction(persist)
+ else await persist(db)
  return json({saved:true,playlist:entry.url})
  }catch{return json({error:'No se pudo guardar el acceso. Intenta de nuevo.'})}
 }
@@ -522,6 +534,12 @@ async function manage(req,env){
   const server=choices.find(item=>item.id===body.service)
   if(!server)return json({result:{error:'Servicio cambiado. Actualiza la página.'}})
   return json({result:await verifyProvider(server,body.username,body.password)})
+ }
+ if(env.PHASE2&&['phase2List','phase2Assign','phase2Refresh'].includes(op)){
+   try{
+     const servers=await catalog(env)
+     return json(op==='phase2Refresh'?await phase2.refreshDirectory(db,servers):await phase2.admin(db,servers,body,Date.now()))
+   }catch{return json({error:'No fue posible completar la operación. Revisa el catálogo, el directorio y la vigencia de la solicitud.'})}
  }
  if(op==='services'){
   if(!body.request||typeof body.request!=='object'||Array.isArray(body.request))return json({error:'Solicitud de servicios inválida.'},400)
