@@ -77,13 +77,34 @@ export async function resolve(db,services,device,user,choice,now){
 
 export async function directoryChoice(db,services,user,now){
   const byId=new Map(services.map(s=>[provider(s),s]))
-  if(services.length===1)return services[0]
-  const prefixes=services.filter(s=>s.loginPrefix?.length>=2&&user.startsWith(s.loginPrefix))
-  if(prefixes.length)return prefixes.length===1?prefixes[0]:null
   const snap=await one(db,'SELECT * FROM f2_snapshot WHERE slot=1')
-  if(!snap||snap.catalog_hash!==catalogKey(services)||snap.expires_ms<=now)return null
-  const entries=await all(db,'SELECT provider_id FROM f2_directory WHERE generation=? AND username_key=? LIMIT 2',snap.generation,user)
-  return entries.length===1?byId.get(entries[0].provider_id):null
+  if(snap&&(snap.catalog_hash!==catalogKey(services)||snap.expires_ms<=now))return null
+  if(snap){
+    const entries=await all(db,'SELECT provider_id FROM f2_directory WHERE generation=? AND username_key=? LIMIT 2',snap.generation,user)
+    return entries.length===1?byId.get(entries[0].provider_id)||null:null
+  }
+  // Never reuse a stale directory. A past login only identifies a destination.
+  // It cannot authorize the new device or supply credentials.
+  const history=await all(db,`SELECT DISTINCT a.provider_id,r.revision_id,
+    CASE WHEN a.identity_state='verified' AND (a.external_until_ms IS NULL OR a.external_until_ms>?)
+      AND (f.ends_ms IS NULL OR f.ends_ms>?) THEN 1 ELSE 0 END AS usable
+    FROM f1_accounts a JOIN f1_device_accounts l ON l.account_id=a.id
+    JOIN f1_devices d ON d.id=l.device_id
+    JOIN f1_sources f ON f.link_id=l.id AND f.device_id=d.id AND f.source_kind='tv'
+    JOIN tv_lists t ON t.device=d.legacy_device AND t.id=f.legacy_key
+    LEFT JOIN f2_routes r ON r.device_id=d.id AND r.username_key=a.username_key
+      AND r.provider_id=a.provider_id AND r.request_id IS NULL
+    WHERE a.username_key=? LIMIT 3`,now,now,user)
+  const prefixes=services.filter(s=>s.loginPrefix?.length>=2&&user.startsWith(s.loginPrefix))
+  if(history.length){
+    if(new Set(history.map(x=>x.provider_id)).size!==1||prefixes.length>1)return null
+    const target=byId.get(history[0].provider_id)
+    if(!target||prefixes.length&&prefixes[0]!==target)return null
+    if(history.some(x=>x.revision_id!==revision(target)))return null
+    return history.some(x=>Number(x.usable)===1)?target:null
+  }
+  if(services.length===1)return services[0]
+  return prefixes.length===1?prefixes[0]:null
 }
 
 export async function pending(db,device,user,now){
@@ -112,7 +133,8 @@ export async function admin(db,services,body,now){
     const requests=await all(db,`SELECT q.id,q.username_key,q.expires_ms,q.request_state,d.mac,d.device_type
       FROM f1_login_requests q JOIN f1_devices d ON d.id=q.device_id
       WHERE q.expires_ms>? AND q.request_state IN ('pending','assigned') ORDER BY CASE WHEN q.request_state='pending' THEN 0 ELSE 1 END,q.expires_ms LIMIT 100`,now)
-    return {requests,choices:await Promise.all(services.map(async s=>({id:await providerId(s),name:s.name})))}
+    const pending=await one(db,"SELECT COUNT(*) AS n FROM f1_login_requests WHERE request_state='pending' AND expires_ms>?",now)
+    return {pending:Number(pending.n),requests,choices:await Promise.all(services.map(async s=>({id:await providerId(s),name:s.name})))}
   }
   const ids=await Promise.all(services.map(providerId)),s=services[ids.indexOf(body.service)]
   if(!s||typeof body.requestId!=='string')adminError()

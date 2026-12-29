@@ -234,7 +234,7 @@ function draw(){
  const rows=$('tbody');rows.replaceChildren()
  for(const x of all.slice(page*limit,(page+1)*limit)){
  const tr=rows.insertRow(),server=servers.find(s=>s.id===x.dns)
- for(const v of (dns?[x.name,x.url,users.filter(u=>u.dns===x.id).length]:[x.name,x.mac,deviceName(x),x.username||'—',x.protect==='1'?'Sí':'No',server?.url||x.direct||'—',x.until?x.until.slice(0,10).split('-').reverse().join('/')+' '+x.until.slice(11,16):'Sin vencimiento']))tr.insertCell().textContent=v
+ for(const v of (dns?[x.name,x.url,accountStats(users.filter(u=>u.dns===x.id),date(0)).accounts.length]:[x.name,x.mac,deviceName(x),x.username||'—',x.protect==='1'?'Sí':'No',server?.url||x.direct||'—',x.until?x.until.slice(0,10).split('-').reverse().join('/')+' '+x.until.slice(11,16):'Sin vencimiento']))tr.insertCell().textContent=v
  if(!dns)tr.lastChild.style.color=x.until&&x.until<=date(0)?'#ff9388':'#81dfbb'
  const actions=tr.insertCell()
  if(!dns&&x.lastSeen)actions.textContent='Acceso UTC '+x.lastSeen.slice(0,16).replace('T',' ')+' '
@@ -350,25 +350,42 @@ function gallery(){
  sel.onchange()
 
 }
+function accountStats(rows,now){
+ const accounts=new Map(),apk=new Set(),web=new Set()
+ for(const x of rows){
+  const mac=String(x.mac||'').trim().toUpperCase()
+  if(mac)(x.source==='web'?web:apk).add(mac)
+  if(!x.username||!(x.dns||x.direct))continue
+  const key=JSON.stringify([x.dns||x.direct,x.username])
+  const state=x.until&&x.until<=now?0:x.from&&x.from>now.slice(0,10)?1:2
+  if(!accounts.has(key)||accounts.get(key).state<state)accounts.set(key,{...x,state})
+ }
+ return {accounts:[...accounts.values()],apk:apk.size,web:web.size}
+}
+function metricRows(){
+ const {accounts,apk,web}=accountStats(users,date(0))
+ return [['Cuentas únicas',accounts.length],['Cuentas vigentes',accounts.filter(x=>x.state===2).length],['Servidores DNS',servers.length],['Dispositivos vinculados',apk+web],['TV / Android',apk],['Web · MAC virtuales',web]]
+}
 function renderActivity(){
  const now=date(0)
- const expired=users.filter(x=>x.until&&x.until<=now).length
- const scheduled=users.filter(x=>x.until>now&&x.from>now.slice(0,10)).length
- const active=users.filter(x=>(!x.until||x.until>now)&&(!x.from||x.from<=now.slice(0,10))).length
+ const {accounts}=accountStats(users,now)
+ const expired=accounts.filter(x=>x.state===0).length
+ const scheduled=accounts.filter(x=>x.state===1).length
+ const active=accounts.filter(x=>x.state===2).length
  const period=users.filter(x=>x.until>now&&x.until<=date(7*24)).length
- const values=[['Usuarios activos',active],['Usuarios vencidos',expired],['Servidores DNS',servers.length],['Vencen en 7 días',period]]
- const total=users.length||1
+ const values=[...metricRows(),['Cuentas vencidas',expired],['Registros que vencen en 7 días',period]]
+ const total=accounts.length||1
  const activeEnd=100*active/total, expiredEnd=100*(active+expired)/total
  const chart=(lines,total)=>lines.map(([label,count,style])=>'<div class="dash-row"><span>'+esc(label)+'</span><div class="dash-track"><i class="'+style+'" style="--value:'+Math.round(100*count/(total||1))+'%"></i></div><strong>'+count+'</strong></div>').join('')
  host.innerHTML='<div class="dash-metrics">'+values.map(([label,count])=>'<article><small>'+label+'</small><strong>'+count+'</strong></article>').join('')+'</div>'
- +'<div class="dash-grid"><article><h2>Estado de los usuarios</h2><div class="dash-split"><div class="dash-ring" style="--active:'+activeEnd+'%;--expired:'+expiredEnd+'%" aria-hidden="true"><strong>'+users.length+'</strong></div><div>'
+ +'<div class="dash-grid"><article><h2>Estado de las cuentas</h2><div class="dash-split"><div class="dash-ring" style="--active:'+activeEnd+'%;--expired:'+expiredEnd+'%" aria-hidden="true"><strong>'+accounts.length+'</strong></div><div>'
  +chart([['Activos',active,'active'],['Vencidos',expired,'expired'],['Programados',scheduled,'scheduled']],total)+'</div></div></article>'
- +'<article><h2>Usuarios por DNS</h2><div id="dash-dns"></div></article>'
+ +'<article><h2>Cuentas por DNS</h2><div id="dash-dns"></div></article>'
  +'<article><h2>Equipos de TV</h2><div id="dash-tv" role="status">Consultando equipos…</div></article>'
  +'<article><h2>Contenido de la demo</h2><div id="dash-catalog" role="status">Consultando catálogo…</div><button type="button" id="dash-demo">Configurar demo</button></article></div>'
  $('#dash-demo').onclick=()=>{tab=4;history.replaceState(null,'','/configurar-demo');render()}
- const dns=servers.map(server=>[server.name,users.filter(u=>u.dns===server.id).length,'active']).sort((a,b)=>b[1]-a[1]).slice(0,6)
- const direct=users.filter(u=>!u.dns).length
+ const dns=servers.map(server=>[server.name,accounts.filter(u=>u.dns===server.id).length,'active']).sort((a,b)=>b[1]-a[1]).slice(0,6)
+ const direct=accounts.filter(u=>!u.dns).length
  if(direct)dns.push(['DNS directo',direct,'scheduled'])
  $('#dash-dns').innerHTML=dns.length?chart(dns,total):'<p>Agrega un servidor DNS para ver sus usuarios.</p>'
  const devices=$('#dash-tv'), catalog=$('#dash-catalog')
@@ -531,8 +548,9 @@ async function accessDesk(){
  async function load(){
    box.textContent='Consultando solicitudes…'
    try{
-     const {requests,choices}=await send({action:'phase2List'})
-     box.innerHTML='<h3>Vinculación de TV</h3><p>Asignar el servicio permite al usuario volver a iniciar sesión. La contraseña se comprueba en la TV.</p><button type="button">Actualizar solicitudes</button> <button type="button">Sincronizar directorio API</button><p role="status"></p>'
+     const {requests,choices,pending}=await send({action:'phase2List'})
+     box.innerHTML='<h3>Vinculación de TV</h3><p>Asignar el servicio permite al usuario volver a iniciar sesión. El proveedor valida la contraseña al iniciar sesión.</p><button type="button">Actualizar solicitudes</button> <button type="button">Sincronizar directorio API</button><p role="status"></p>'
+     box.querySelector('h3').textContent='Vinculación de TV · Pendientes '+pending
      const [reload,refresh]=box.querySelectorAll('button')
      const status=box.querySelector('[role=status]')
      reload.onclick=load
@@ -583,7 +601,7 @@ function render(){
  host.innerHTML='<article><form autocomplete="off" id="settings">'+fields(specs[tab],prefs)+'<button type="submit">Guardar cambios</button></form><p>'+([9,11,16,17,21].includes(tab)?'Ajuste guardado en el panel. Integración externa pendiente. '+((tab===11&&prefs.tmdbKeySaved)||(tab===21&&prefs.licenseSaved)?'Clave guardada. Déjala en blanco para conservarla.':''):'Desde la versión 58, la agenda de la TV consulta ESPN cada minuto. La agenda manual queda para versiones anteriores. Las portadas proceden de la lista activa.')+'</p></article>'
  gallery();$('#settings').onsubmit=async e=>{e.preventDefault();try{const state=await sync({action:'save',kind:'settings',data:{...prefs,...Object.fromEntries(new FormData(e.target))}});$('#status').textContent=state.warning||'Cambios guardados y sincronizados'}catch(e){$('#status').textContent=e.message}};return}
  $('#tools').innerHTML='<button class="blue">＋ Nuevo '+(tab===1?'DNS':'usuario MAC')+'</button>';$('#tools button').onclick=()=>edit()
- host.innerHTML='<div id="stats">'+[['Usuarios',users.length],['Vigentes',users.filter(x=>!x.until||x.until>date(0)).length],['Servidores DNS',servers.length]].map(([t,n])=>'<div class="card"><small>'+t+'</small><strong>'+n+'</strong></div>').join('')+'</div><article><input type="search" id="search" placeholder="Buscar por MAC, dispositivo, título, usuario o DNS"><div style="overflow:auto"><table><thead><tr>'+(tab===1?['Nombre','DNS','Usuarios','Acciones']:['Título','Dirección MAC','Dispositivo','Usuario','Protección','DNS','Vence (UTC)','Acciones']).map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody></tbody></table></div><div id="pages"></div></article>'
+ host.innerHTML='<div id="stats">'+metricRows().map(([t,n])=>'<div class="card"><small>'+t+'</small><strong>'+n+'</strong></div>').join('')+'</div><article><input type="search" id="search" placeholder="Buscar por MAC, dispositivo, título, usuario o DNS"><div style="overflow:auto"><table><thead><tr>'+(tab===1?['Nombre','DNS','Cuentas','Acciones']:['Título','Dirección MAC','Dispositivo','Usuario','Protección','DNS','Vence (UTC)','Acciones']).map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody></tbody></table></div><div id="pages"></div></article>'
  if(tab===1){
  const btn=document.createElement('button');btn.textContent='Reenviar a la TV';$('#tools').prepend(btn)
  btn.onclick=async()=>{btn.disabled=true;try{const res=await fetch('/panel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'dnsSync'})});const j=await res.json();if(!j.ok)throw Error(j.error);$('#status').textContent='DNS enviados a la TV · '+j.count}catch(e){$('#status').textContent=e.message}finally{btn.disabled=false}}
