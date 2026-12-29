@@ -6,7 +6,8 @@ import {fileURLToPath} from 'node:url'
 export const builds=[
  {code:91,name:'0.0.1',sha:'ed72dd53ae157a4d5b8a8fbb54d2e54079199cdf2dcd37d1acdb9b764d36b576',notes:'Versionado semántico y limpieza del instalador al abrir la aplicación actualizada.'},
  {code:92,name:'0.0.2',sha:'1669db311f3f10ea00ae53a95e8bbc984ab424e065de946da4f53b57516f5dad',notes:'Detección de Fire TV, Android TV, teléfono y tableta. Modo automático o manual y tipo de equipo junto a la MAC.'},
- {code:93,name:'0.0.3',sha:'c7643fe654540d7ffa596047bd1c20ef859eced16ecdcc21175fce58833cf7bf',notes:'Acceso con QR renovado y botón para mostrar u ocultar la contraseña en TV y móvil.'}
+ {code:93,name:'0.0.3',sha:'c7643fe654540d7ffa596047bd1c20ef859eced16ecdcc21175fce58833cf7bf',notes:'Acceso con QR renovado y botón para mostrar u ocultar la contraseña en TV y móvil.'},
+ {code:94,name:'0.0.4',sha:'afe359570c01af981c4d5fd890af75d24f9dec62e83e27626117c0b9b58e94e4',restoreOf:93,notes:'Vinculación administrativa de proveedores, selector dinámico de servicios, mejoras de inicio de sesión mediante QR y conservación de listas y dispositivos.'}
 ]
 export const releaseCode=builds.at(-1).code
 const paths=new Map()
