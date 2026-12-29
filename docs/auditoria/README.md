@@ -10,7 +10,7 @@ La revisión parte del código fuente. Las fases 4, 5, 6 y 9 incluyen además co
 
 ## Plan de implementación propuesto
 
-[Plan maestro de refactorización de la APK, Pair y el panel](PLAN-MAESTRO-REFACTORIZACION.md). Consolida las fases F1–F10 en el modelo lógico, la migración y las etapas E0–E8. La primera etapa propuesta es verificar la restauración y medir la versión estable en un laboratorio aislado. La implementación sigue pendiente.
+[Plan maestro de refactorización de la APK, Pair y el panel](PLAN-MAESTRO-REFACTORIZACION.md). Consolida las fases F1–F10 en el modelo lógico, la migración y las etapas E0–E8. La primera etapa propuesta es verificar la restauración y medir la versión estable en un laboratorio aislado. La [implementación de la fase 1 original](FASE-01-IMPLEMENTACION.md) añade el modelo paralelo de laboratorio. La activación en producción sigue pendiente.
 
 ### Investigación complementaria para E0–E3
 

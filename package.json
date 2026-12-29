@@ -1,1 +1,1 @@
-{"type":"module","private":true,"engines":{"node":">=24"},"scripts":{"build":"cd source && node build.mjs","test":"node tools/prueba.mjs","test:production":"node tools/prueba-produccion.mjs"},"dependencies":{"mysql2":"^3.14.3"}}
+{"type":"module","private":true,"engines":{"node":">=24"},"scripts":{"build":"cd source && node build.mjs","test":"node tools/prueba.mjs","test:production":"node tools/prueba-produccion.mjs","test:fase1":"node --test tools/fase1.test.mjs","fase1":"node tools/fase1.mjs"},"dependencies":{"mysql2":"^3.14.3"}}
