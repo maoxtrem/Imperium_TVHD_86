@@ -42,16 +42,12 @@ async function rememberProvider(db,s){
 
 export async function resolve(db,services,device,user,choice,now){
   await checked(db,services)
-  if(choice && choice!=='auto'){
-    const ids=await Promise.all(services.map(providerId))
-    return services[ids.indexOf(choice)]||null
-  }
-  const byId=new Map(services.map(s=>[provider(s),s]))
+  const explicit=choice&&choice!=='auto'
   const routes=await all(db,`SELECT r.*,q.expires_ms,q.request_state FROM f2_routes r
     LEFT JOIN f1_login_requests q ON q.id=r.request_id WHERE r.device_id=? AND r.username_key=?`,device,user)
-  const assigned=routes.filter(r=>r.request_id&&r.request_state==='assigned'&&r.expires_ms>now)
+  const assigned=routes.filter(r=>r.request_state==='linked'||(r.request_state==='assigned'&&r.expires_ms>now))
   // Only live encrypted lists qualify. Migration may have left several revisions.
-  const prior=assigned.length?assigned:await all(db,`SELECT DISTINCT a.provider_id,e.revision_id
+  const prior=await all(db,`SELECT DISTINCT a.provider_id,e.revision_id
     FROM f1_device_accounts l JOIN f1_accounts a ON a.id=l.account_id
     JOIN f1_sources f ON f.link_id=l.id AND f.device_id=l.device_id
     JOIN f1_devices d ON d.id=l.device_id
@@ -60,18 +56,25 @@ export async function resolve(db,services,device,user,choice,now){
     LEFT JOIN f2_routes r ON r.device_id=l.device_id AND r.username_key=a.username_key AND r.provider_id=a.provider_id
     WHERE l.device_id=? AND a.username_key=? AND f.source_kind='tv'
     AND (r.provider_id IS NULL OR (r.request_id IS NULL AND e.revision_id=r.revision_id))`,device,user)
-  if(prior.length){
-    if(prior.length!==1)return null
-    const s=byId.get(prior[0].provider_id)
-    return s&&revision(s)===prior[0].revision_id?s:null
-  }
   const manual=await all(db,`SELECT p.data FROM panel_records p JOIN f1_devices d ON d.id=?
     WHERE p.kind='user' AND json_extract(p.data,'$.mac')=d.mac`,device)
   const matching=manual.map(r=>JSON.parse(r.data)).filter(d=>d.username===user)
-  if(matching.length){
-    const candidates=services.filter(s=>matching.some(m=>m.direct?m.direct.replace(/\/+$/,'')===s.url:m.dns===s.id))
-    return candidates.length===1?candidates[0]:null
+  const candidates=services.filter(s=>{
+    const id=provider(s),existing=routes.find(r=>r.provider_id===id)
+    if(existing?.request_state==='revoked')return false
+    if([...assigned,...prior].some(r=>r.provider_id===id&&r.revision_id===revision(s)))return true
+    return !existing&&matching.some(m=>m.direct?m.direct.replace(/\/+$/,'')===s.url:m.dns===s.id)
+  })
+  if(candidates.length>1){
+    const choices=await Promise.all(candidates.map(async s=>({
+      id:key('choice',device,user,revision(s)),name:s.name
+    })))
+    if(explicit)return candidates[choices.findIndex(x=>x.id===choice)]||null
+    return {choices}
   }
+  if(explicit)return null
+  if(candidates.length)return candidates[0]
+  if(routes.length||prior.length||matching.length)return null
   return directoryChoice(db,services,user,now)
 }
 
@@ -103,7 +106,7 @@ export async function directoryChoice(db,services,user,now){
     if(history.some(x=>x.revision_id!==revision(target)))return null
     return history.some(x=>Number(x.usable)===1)?target:null
   }
-  if(services.length===1)return services[0]
+  // A sole DNS is not itself an account association.
   return prefixes.length===1?prefixes[0]:null
 }
 
@@ -134,15 +137,37 @@ export async function admin(db,services,body,now){
       FROM f1_login_requests q JOIN f1_devices d ON d.id=q.device_id
       WHERE q.expires_ms>? AND q.request_state IN ('pending','assigned') ORDER BY CASE WHEN q.request_state='pending' THEN 0 ELSE 1 END,q.expires_ms LIMIT 100`,now)
     const pending=await one(db,"SELECT COUNT(*) AS n FROM f1_login_requests WHERE request_state='pending' AND expires_ms>?",now)
-    return {pending:Number(pending.n),requests,choices:await Promise.all(services.map(async s=>({id:await providerId(s),name:s.name})))}
+    const links=await all(db,`SELECT d.mac,r.username_key AS username,p.display_name AS name,p.legacy_id AS dns
+      FROM f2_routes r JOIN f1_devices d ON d.id=r.device_id
+      JOIN f1_providers p ON p.id=r.provider_id LEFT JOIN f1_login_requests q ON q.id=r.request_id
+      WHERE r.request_id IS NULL OR q.request_state='linked'
+      ORDER BY d.last_seen DESC LIMIT 100`)
+    return {links,pending:Number(pending.n),requests,choices:await Promise.all(services.map(async s=>({id:await providerId(s),dns:s.id,name:s.name})))}
   }
   const ids=await Promise.all(services.map(providerId)),s=services[ids.indexOf(body.service)]
+  if(body.op==='phase2Link'||body.op==='phase2Unlink'){
+    const {mac,username}=body
+    if(!s||typeof username!=='string'||!username||username.length>256||username.trim()!==username||
+       typeof mac!=='string'||!/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac))adminError()
+    return db.transaction(async tx=>{
+      await run(tx,'UPDATE f1_devices SET last_seen=last_seen WHERE mac=?',mac)
+      const d=await one(tx,'SELECT id FROM f1_devices WHERE mac=?',mac)
+      if(!d)adminError()
+      const state=body.op==='phase2Link'?'linked':'revoked'
+      const id=key(randomUUID())
+      await rememberProvider(tx,s)
+      await run(tx,`INSERT INTO f1_login_requests(id,device_id,username_key,provider_id,request_state,expires_ms)
+        VALUES(?,?,?,?,?,?)`,id,d.id,username,provider(s),state,now)
+      await route(tx,d.id,username,s,id)
+      if(state==='linked')await run(tx,"UPDATE f1_login_requests SET request_state='resolved' WHERE device_id=? AND username_key=? AND request_state='pending'",d.id,username)
+      return {ok:true}
+    })
+  }
   if(!s||typeof body.requestId!=='string')adminError()
   return db.transaction(async tx=>{
-    const changed=await run(tx,"UPDATE f1_login_requests SET request_state='assigned' WHERE id=? AND request_state='pending' AND expires_ms>?",body.requestId,now)
+    const changed=await run(tx,"UPDATE f1_login_requests SET request_state='linked' WHERE id=? AND request_state='pending' AND expires_ms>?",body.requestId,now)
     if(changed.meta.changes!==1)adminError()
     const q=await one(tx,'SELECT * FROM f1_login_requests WHERE id=?',body.requestId)
-    await run(tx,"UPDATE f1_login_requests SET request_state='expired' WHERE device_id=? AND username_key=? AND request_state='assigned' AND id<>?",q.device_id,q.username_key,q.id)
     await route(tx,q.device_id,q.username_key,s,q.id)
     await run(tx,'UPDATE f1_login_requests SET provider_id=? WHERE id=?',provider(s),q.id)
     return {ok:true}
@@ -151,6 +176,8 @@ export async function admin(db,services,body,now){
 
 export async function confirm(tx,services,device,user,s,list,until){
   await checked(tx,services)
+  await run(tx,'UPDATE f1_devices SET last_seen=last_seen WHERE id=?',device)
+  if(await revoked(tx,device,user,s))adminError()
   await route(tx,device,user,s,null)
   const account=key('account',provider(s),user),link=key('link',device,account)
   const source=key('source',device,'tv',list)
@@ -209,4 +236,22 @@ export async function refreshDirectory(db,services){
     chunks.push(chunk)
   }
   return importDirectory(db,services,JSON.parse(Buffer.concat(chunks).toString('utf8')))
+}
+
+export async function revoked(db,device,user,s){
+  return !!await one(db,`SELECT 1 FROM f2_routes r JOIN f1_login_requests q ON r.request_id=q.id
+    WHERE r.device_id=? AND r.username_key=? AND r.provider_id=? AND q.request_state='revoked'`,
+    device,user,provider(s))
+}
+
+export async function blockedLists(db,device,services){
+  const rows=await all(db,`SELECT r.provider_id,r.username_key FROM f2_routes r
+    JOIN f1_login_requests q ON q.id=r.request_id WHERE r.device_id=? AND q.request_state='revoked'`,key('device',device))
+  if(!rows.length)return ()=>false
+  const blocked=new Set(rows.map(r=>key(r.provider_id,r.username_key)))
+  return raw=>{
+    const url=new URL(raw)
+    const name=url.searchParams.get('username')
+    return name&&services.some(s=>url.origin===new URL(s.url).origin&&url.href.startsWith(s.url+'/')&&blocked.has(key(provider(s),name)))
+  }
 }

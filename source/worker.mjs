@@ -212,9 +212,9 @@ export default {async fetch(req,env,ctx){
  const {action,id,kind,data}=await req.json()
  const db=env.DB, fail=error=>Response.json({error})
  let warning,tvLink,pairCode,demoOutcome
- if(['phase2List','phase2Assign','phase2Refresh'].includes(action)){
+ if(['phase2List','phase2Assign','phase2Link','phase2Unlink','phase2Refresh'].includes(action)){
    if(!env.PHASE2||!env.ADMIN_AUTHENTICATED||host!=='panel.imperiumtvhd.com')return new Response(null,{status:403})
-   try{return Response.json(await bridge(env,{op:action,requestId:id,service:data?.service}),{headers:{'Cache-Control':'no-store'}})}
+   try{return Response.json(await bridge(env,{op:action,requestId:id,service:data?.service,mac:data?.mac,username:data?.username}),{headers:{'Cache-Control':'no-store'}})}
    catch{return fail('No se pudo completar la operación de vinculación. Actualiza el panel.')}
  }
  if(action==='accountDates')return lookupAccountDates(req,env,data)

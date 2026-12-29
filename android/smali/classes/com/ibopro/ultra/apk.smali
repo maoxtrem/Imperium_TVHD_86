@@ -97,6 +97,8 @@
 
 .field public series:Landroid/view/View;
 
+.field public selection:Ljava/lang/String;
+
 .field public service:Landroid/widget/Button;
 
 .field public services:Lorg/json/JSONArray;
@@ -470,31 +472,31 @@
 
     const/16 v1, 0x52
 
-    if-ne v0, v1, :cond_13
+    if-ne v0, v1, :cond_11
 
     invoke-virtual {p1}, Landroid/view/KeyEvent;->getAction()I
 
     move-result v0
 
-    if-eqz v0, :cond_11
+    if-eqz v0, :cond_f
 
-    invoke-static {p0}, Lcom/ibopro/ultra/Server;->show(Landroid/app/Activity;)V
+    nop
 
-    :cond_11
+    :cond_f
     const/4 v0, 0x1
 
     return v0
 
-    :cond_13
+    :cond_11
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->form:Landroid/widget/ScrollView;
 
-    if-eqz v0, :cond_7f
+    if-eqz v0, :cond_7d
 
     invoke-virtual {v0}, Landroid/view/View;->isShown()Z
 
     move-result v0
 
-    if-eqz v0, :cond_7f
+    if-eqz v0, :cond_7d
 
     invoke-virtual {p0}, Landroid/app/Activity;->getCurrentFocus()Landroid/view/View;
 
@@ -510,26 +512,26 @@
 
     const/16 v3, 0x14
 
-    if-eq v1, v3, :cond_4c
+    if-eq v1, v3, :cond_4a
 
     const/16 v3, 0x13
 
-    if-eq v1, v3, :cond_62
+    if-eq v1, v3, :cond_60
 
     instance-of v3, v0, Landroid/widget/EditText;
 
-    if-eqz v3, :cond_7f
+    if-eqz v3, :cond_7d
 
     const/16 v3, 0x17
 
-    if-eq v1, v3, :cond_3d
+    if-eq v1, v3, :cond_3b
 
     const/16 v3, 0x42
 
-    if-ne v1, v3, :cond_7f
+    if-ne v1, v3, :cond_7d
 
-    :cond_3d
-    if-nez v2, :cond_7d
+    :cond_3b
+    if-nez v2, :cond_7b
 
     const-string v1, "input_method"
 
@@ -543,81 +545,79 @@
 
     invoke-virtual {v1, v0, v3}, Landroid/view/inputmethod/InputMethodManager;->showSoftInput(Landroid/view/View;I)Z
 
-    goto :goto_7d
+    goto :goto_7b
 
-    :cond_4c
+    :cond_4a
     iget-object v3, p0, Lcom/ibopro/ultra/apk;->service:Landroid/widget/Button;
 
-    if-ne v0, v3, :cond_53
+    if-ne v0, v3, :cond_51
 
     iget-object v4, p0, Lcom/ibopro/ultra/apk;->user:Landroid/widget/EditText;
 
-    goto :goto_78
+    goto :goto_76
 
-    :cond_53
+    :cond_51
     iget-object v3, p0, Lcom/ibopro/ultra/apk;->user:Landroid/widget/EditText;
 
-    if-ne v0, v3, :cond_5a
+    if-ne v0, v3, :cond_58
 
     iget-object v4, p0, Lcom/ibopro/ultra/apk;->passw:Landroid/widget/EditText;
 
-    goto :goto_78
+    goto :goto_76
 
-    :cond_5a
+    :cond_58
     iget-object v3, p0, Lcom/ibopro/ultra/apk;->passw:Landroid/widget/EditText;
 
-    if-ne v0, v3, :cond_61
+    if-ne v0, v3, :cond_5f
 
     iget-object v4, p0, Lcom/ibopro/ultra/apk;->submit:Landroid/widget/Button;
 
-    goto :goto_78
+    goto :goto_76
 
-    :cond_61
-    goto :goto_7f
+    :cond_5f
+    goto :goto_7d
 
-    :cond_62
+    :cond_60
     iget-object v3, p0, Lcom/ibopro/ultra/apk;->submit:Landroid/widget/Button;
 
-    if-ne v0, v3, :cond_69
+    if-ne v0, v3, :cond_67
 
     iget-object v4, p0, Lcom/ibopro/ultra/apk;->passw:Landroid/widget/EditText;
 
-    goto :goto_78
+    goto :goto_76
 
-    :cond_69
+    :cond_67
     iget-object v3, p0, Lcom/ibopro/ultra/apk;->passw:Landroid/widget/EditText;
 
-    if-ne v0, v3, :cond_70
+    if-ne v0, v3, :cond_6e
 
     iget-object v4, p0, Lcom/ibopro/ultra/apk;->user:Landroid/widget/EditText;
 
-    goto :goto_78
+    goto :goto_76
 
-    :cond_70
+    :cond_6e
     iget-object v3, p0, Lcom/ibopro/ultra/apk;->user:Landroid/widget/EditText;
 
-    if-ne v0, v3, :cond_77
+    if-ne v0, v3, :cond_75
 
-    iget-object v4, p0, Lcom/ibopro/ultra/apk;->service:Landroid/widget/Button;
+    goto :goto_7d
 
-    goto :goto_78
+    :cond_75
+    goto :goto_7d
 
-    :cond_77
-    goto :goto_7f
-
-    :goto_78
-    if-nez v2, :cond_7d
+    :goto_76
+    if-nez v2, :cond_7b
 
     invoke-virtual {v4}, Landroid/view/View;->requestFocus()Z
 
-    :cond_7d
-    :goto_7d
+    :cond_7b
+    :goto_7b
     const/4 v0, 0x1
 
     return v0
 
-    :cond_7f
-    :goto_7f
+    :cond_7d
+    :goto_7d
     invoke-super {p0, p1}, Landroid/app/Activity;->dispatchKeyEvent(Landroid/view/KeyEvent;)Z
 
     move-result v0
@@ -671,7 +671,7 @@
     :cond_1f
     const v1, 0x37
 
-    if-ne v1, p1, :cond_7f
+    if-ne v1, p1, :cond_82
 
     if-eqz p2, :cond_42
 
@@ -714,6 +714,8 @@
 
     move-result-object v7
 
+    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
+
     const-string v8, "androidId"
 
     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
@@ -750,7 +752,7 @@
 
     invoke-virtual {v6, v5}, Lcom/android/volley/RequestQueue;->add(Lcom/android/volley/Request;)Lcom/android/volley/Request;
 
-    :cond_7f
+    :cond_82
     return-void
 .end method
 
@@ -786,7 +788,7 @@
 
     const v0, -0x3
 
-    if-ne v0, p2, :cond_5d
+    if-ne v0, p2, :cond_60
 
     const v0, 0x4
 
@@ -824,6 +826,8 @@
 
     move-result-object v7
 
+    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
+
     const-string v8, "androidId"
 
     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
@@ -862,8 +866,8 @@
 
     return-void
 
-    :cond_5d
-    if-gez p2, :cond_65
+    :cond_60
+    if-gez p2, :cond_68
 
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->lists:Landroid/view/View;
 
@@ -871,7 +875,7 @@
 
     return-void
 
-    :cond_65
+    :cond_68
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->links:Ljava/util/ArrayList;
 
     invoke-virtual {v0, p2}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
@@ -882,7 +886,7 @@
 
     iget v2, p0, Lcom/ibopro/ultra/apk;->mode:I
 
-    if-eqz v2, :cond_af
+    if-eqz v2, :cond_b2
 
     invoke-virtual {p0}, Lcom/ibopro/ultra/apk;->cancelRead()V
 
@@ -936,14 +940,14 @@
 
     return-void
 
-    :cond_af
+    :cond_b2
     const-string v2, "prev"
 
     invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v3
 
-    if-eqz v3, :cond_cb
+    if-eqz v3, :cond_ce
 
     iget v4, p0, Lcom/ibopro/ultra/apk;->index:I
 
@@ -963,14 +967,14 @@
 
     return-void
 
-    :cond_cb
+    :cond_ce
     const-string v2, "next"
 
     invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v3
 
-    if-eqz v3, :cond_e7
+    if-eqz v3, :cond_ea
 
     iget v4, p0, Lcom/ibopro/ultra/apk;->index:I
 
@@ -990,7 +994,7 @@
 
     return-void
 
-    :cond_e7
+    :cond_ea
     const v2, 0x1030007
 
     new-instance v0, Landroid/app/Dialog;
@@ -1054,7 +1058,7 @@
     :cond_13
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->live:Landroid/view/View;
 
-    if-ne v0, p1, :cond_6f
+    if-ne v0, p1, :cond_72
 
     const v0, 0x1
 
@@ -1091,6 +1095,8 @@
     invoke-static {v5, v6}, Landroid/provider/Settings$Secure;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v7
+
+    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
 
     const-string v8, "androidId"
 
@@ -1130,10 +1136,10 @@
 
     return-void
 
-    :cond_6f
+    :cond_72
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->movies:Landroid/view/View;
 
-    if-ne v0, p1, :cond_cb
+    if-ne v0, p1, :cond_d1
 
     const v0, 0x2
 
@@ -1171,6 +1177,8 @@
 
     move-result-object v7
 
+    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
+
     const-string v8, "androidId"
 
     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
@@ -1209,10 +1217,10 @@
 
     return-void
 
-    :cond_cb
+    :cond_d1
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->sport:Landroid/view/View;
 
-    if-ne v0, p1, :cond_ef
+    if-ne v0, p1, :cond_f5
 
     new-instance v4, Landroid/app/AlertDialog$Builder;
 
@@ -1240,10 +1248,10 @@
 
     return-void
 
-    :cond_ef
+    :cond_f5
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->series:Landroid/view/View;
 
-    if-ne v0, p1, :cond_14b
+    if-ne v0, p1, :cond_154
 
     const v0, 0x3
 
@@ -1281,6 +1289,8 @@
 
     move-result-object v7
 
+    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
+
     const-string v8, "androidId"
 
     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
@@ -1319,10 +1329,10 @@
 
     return-void
 
-    :cond_14b
+    :cond_154
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->lists:Landroid/view/View;
 
-    if-ne v0, p1, :cond_16a
+    if-ne v0, p1, :cond_173
 
     const v0, 0x1
 
@@ -1330,7 +1340,7 @@
 
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->mobile:Landroid/webkit/WebView;
 
-    if-eqz v0, :cond_15f
+    if-eqz v0, :cond_168
 
     invoke-static/range {p0 .. p0}, Lcom/ibopro/ultra/Server;->mobile(Landroid/content/Context;)Ljava/lang/String;
 
@@ -1338,21 +1348,21 @@
 
     invoke-virtual {v0, v1}, Landroid/webkit/WebView;->loadUrl(Ljava/lang/String;)V
 
-    :cond_15f
+    :cond_168
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->form:Landroid/widget/ScrollView;
 
     invoke-virtual {p0, v0}, Landroid/app/Activity;->setContentView(Landroid/view/View;)V
 
-    iget-object v0, p0, Lcom/ibopro/ultra/apk;->open:Landroid/widget/Button;
+    iget-object v0, p0, Lcom/ibopro/ultra/apk;->user:Landroid/widget/EditText;
 
     invoke-virtual {v0}, Landroid/view/View;->requestFocus()Z
 
     return-void
 
-    :cond_16a
+    :cond_173
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->settings:Landroid/view/View;
 
-    if-ne v0, p1, :cond_193
+    if-ne v0, p1, :cond_19c
 
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->address:Landroid/widget/TextView;
 
@@ -1386,10 +1396,10 @@
 
     return-void
 
-    :cond_193
+    :cond_19c
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->refresh:Landroid/view/View;
 
-    if-ne v0, p1, :cond_1f0
+    if-ne v0, p1, :cond_1fc
 
     const v0, 0x0
 
@@ -1429,6 +1439,8 @@
 
     move-result-object v7
 
+    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
+
     const-string v8, "androidId"
 
     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
@@ -1467,19 +1479,19 @@
 
     return-void
 
-    :cond_1f0
+    :cond_1fc
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->exit:Landroid/view/View;
 
-    if-ne v0, p1, :cond_1f8
+    if-ne v0, p1, :cond_204
 
     invoke-virtual {p0}, Landroid/app/Activity;->finish()V
 
     return-void
 
-    :cond_1f8
+    :cond_204
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->back:Landroid/widget/Button;
 
-    if-ne v0, p1, :cond_20c
+    if-ne v0, p1, :cond_218
 
     const v0, 0x0
 
@@ -1495,14 +1507,14 @@
 
     return-void
 
-    :cond_20c
+    :cond_218
     const v0, 0x0
 
     iput v0, p0, Lcom/ibopro/ultra/apk;->cat:I
 
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->demo:Landroid/widget/Button;
 
-    if-ne v0, p1, :cond_268
+    if-ne v0, p1, :cond_277
 
     new-instance v4, Lorg/json/JSONObject;
 
@@ -1536,6 +1548,8 @@
 
     move-result-object v7
 
+    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
+
     const-string v8, "androidId"
 
     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
@@ -1574,10 +1588,10 @@
 
     return-void
 
-    :cond_268
+    :cond_277
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->open:Landroid/widget/Button;
 
-    if-ne v0, p1, :cond_2bf
+    if-ne v0, p1, :cond_2d1
 
     new-instance v4, Lorg/json/JSONObject;
 
@@ -1611,6 +1625,8 @@
 
     move-result-object v7
 
+    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
+
     const-string v8, "androidId"
 
     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
@@ -1649,10 +1665,10 @@
 
     return-void
 
-    :cond_2bf
+    :cond_2d1
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->reload:Landroid/widget/Button;
 
-    if-ne v0, p1, :cond_31d
+    if-ne v0, p1, :cond_332
 
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->passw:Landroid/widget/EditText;
 
@@ -1692,6 +1708,8 @@
 
     move-result-object v7
 
+    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
+
     const-string v8, "androidId"
 
     invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
@@ -1730,10 +1748,10 @@
 
     return-void
 
-    :cond_31d
+    :cond_332
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->manual:Landroid/widget/Button;
 
-    if-ne v0, p1, :cond_38f
+    if-ne v0, p1, :cond_3a4
 
     iget-object v1, p0, Lcom/ibopro/ultra/apk;->link:Landroid/widget/EditText;
 
@@ -1741,7 +1759,7 @@
 
     move-result v2
 
-    if-eqz v2, :cond_338
+    if-eqz v2, :cond_34d
 
     const v2, 0x0
 
@@ -1755,7 +1773,7 @@
 
     return-void
 
-    :cond_338
+    :cond_34d
     invoke-virtual {v1}, Landroid/widget/EditText;->getText()Landroid/text/Editable;
 
     move-result-object v3
@@ -1884,30 +1902,30 @@
 
     return-void
 
-    :cond_38f
+    :cond_3a4
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->services:Lorg/json/JSONArray;
 
-    if-eqz v0, :cond_467
+    if-eqz v0, :cond_481
 
     invoke-virtual {v0}, Lorg/json/JSONArray;->length()I
 
     move-result v1
 
-    if-eqz v1, :cond_467
+    if-eqz v1, :cond_481
 
     iget-object v2, p0, Lcom/ibopro/ultra/apk;->service:Landroid/widget/Button;
 
-    if-ne v2, p1, :cond_3e0
+    if-ne v2, p1, :cond_3f5
 
     iget v3, p0, Lcom/ibopro/ultra/apk;->pos:I
 
     add-int/lit8 v3, v3, 0x1
 
-    if-lt v3, v1, :cond_3a6
+    if-lt v3, v1, :cond_3bb
 
     const v3, 0x0
 
-    :cond_3a6
+    :cond_3bb
     iput v3, p0, Lcom/ibopro/ultra/apk;->pos:I
 
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->services:Lorg/json/JSONArray;
@@ -1946,7 +1964,7 @@
 
     move-result v2
 
-    if-eq v2, v1, :cond_3df
+    if-eq v2, v1, :cond_3f4
 
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->passw:Landroid/widget/EditText;
 
@@ -1960,10 +1978,10 @@
 
     invoke-virtual {v0, v8}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
 
-    :cond_3df
+    :cond_3f4
     return-void
 
-    :cond_3e0
+    :cond_3f5
     iget v1, p0, Lcom/ibopro/ultra/apk;->pos:I
 
     invoke-virtual {v0, v1}, Lorg/json/JSONArray;->optJSONObject(I)Lorg/json/JSONObject;
@@ -1980,6 +1998,10 @@
 
     invoke-direct {v4}, Lorg/json/JSONObject;-><init>()V
 
+    iget-object v3, p0, Lcom/ibopro/ultra/apk;->selection:Ljava/lang/String;
+    if-nez v3, :selected_service
+    const-string v3, "auto"
+    :selected_service
     const-string v8, "service"
 
     invoke-virtual {v4, v8, v3}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
@@ -1998,7 +2020,7 @@
 
     move-result v2
 
-    if-eqz v2, :cond_476
+    if-eqz v2, :cond_490
 
     const-string v8, "user"
 
@@ -2018,7 +2040,7 @@
 
     move-result v2
 
-    if-eqz v2, :cond_476
+    if-eqz v2, :cond_490
 
     const-string v8, "password"
 
@@ -2045,6 +2067,8 @@
     invoke-static {v5, v6}, Landroid/provider/Settings$Secure;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v7
+
+    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
 
     const-string v8, "androidId"
 
@@ -2084,8 +2108,8 @@
 
     return-void
 
-    :cond_467
-    const-string v8, "No hay servicios. Pulsa Actualizar servicios."
+    :cond_481
+    const-string v8, "Servicio no disponible. Vuelve a intentarlo."
 
     iput-object v8, p0, Lcom/ibopro/ultra/apk;->feedback:Ljava/lang/String;
 
@@ -2099,7 +2123,7 @@
 
     return-void
 
-    :cond_476
+    :cond_490
     const-string v8, "Escribe tu usuario y contrase\u00f1a."
 
     iput-object v8, p0, Lcom/ibopro/ultra/apk;->feedback:Ljava/lang/String;
@@ -2363,7 +2387,7 @@
 
     iput-object v2, p0, Lcom/ibopro/ultra/apk;->expiry:Landroid/widget/TextView;
 
-    const-string v8, "Imperium TVHD   \u00b7   86"
+    const-string v8, "Imperium TVHD   \u00b7   87"
 
     invoke-virtual {v2, v8}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
 
@@ -3584,7 +3608,7 @@
 
     iput-object v2, p0, Lcom/ibopro/ultra/apk;->expiry:Landroid/widget/TextView;
 
-    const-string v8, "Imperium TVHD   \u00b7   86"
+    const-string v8, "Imperium TVHD   \u00b7   87"
 
     invoke-virtual {v2, v8}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
 
@@ -4627,8 +4651,6 @@
 
     invoke-virtual {v2, v3}, Landroid/widget/TextView;->setTextSize(F)V
 
-    invoke-virtual {v1, v2}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
-
     new-instance v2, Landroid/widget/TextView;
 
     invoke-direct {v2, p0}, Landroid/widget/TextView;-><init>(Landroid/content/Context;)V
@@ -4646,8 +4668,6 @@
     const v3, 0x41800000    # 16.0f
 
     invoke-virtual {v2, v3}, Landroid/widget/TextView;->setTextSize(F)V
-
-    invoke-virtual {v1, v2}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
 
     new-instance v2, Landroid/widget/TextView;
 
@@ -4672,8 +4692,6 @@
     const/16 v4, 0x8
 
     invoke-virtual {v2, v3, v4, v3, v4}, Landroid/view/View;->setPadding(IIII)V
-
-    invoke-virtual {v1, v2}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
 
     new-instance v2, Landroid/widget/Button;
 
@@ -4733,8 +4751,6 @@
 
     invoke-virtual {v2, v3}, Landroid/widget/TextView;->setTextSize(F)V
 
-    invoke-virtual {v1, v2}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
-
     new-instance v2, Landroid/widget/Button;
 
     invoke-direct {v2, p0}, Landroid/widget/Button;-><init>(Landroid/content/Context;)V
@@ -4793,8 +4809,6 @@
 
     invoke-virtual {v2, v3}, Landroid/widget/TextView;->setTextSize(F)V
 
-    invoke-virtual {v1, v2}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
-
     new-instance v2, Landroid/widget/TextView;
 
     invoke-direct {v2, p0}, Landroid/widget/TextView;-><init>(Landroid/content/Context;)V
@@ -4819,7 +4833,7 @@
 
     invoke-direct {v2, p0}, Landroid/widget/TextView;-><init>(Landroid/content/Context;)V
 
-    const-string v8, "Iniciar sesi\u00f3n"
+    const-string v8, "Accede con tu cuenta"
 
     invoke-virtual {v2, v8}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
 
@@ -4839,6 +4853,8 @@
 
     iput-object v2, p0, Lcom/ibopro/ultra/apk;->service:Landroid/widget/Button;
 
+    const/16 v3, 0x8
+    invoke-virtual {v2,v3}, Landroid/view/View;->setVisibility(I)V
     const-string v8, "Servicio"
 
     invoke-virtual {v2, v8}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
@@ -4891,8 +4907,6 @@
 
     invoke-virtual {v2, v3}, Landroid/widget/TextView;->setTextSize(F)V
 
-    invoke-virtual {v1, v2}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
-
     new-instance v2, Landroid/widget/EditText;
 
     invoke-direct {v2, p0}, Landroid/widget/EditText;-><init>(Landroid/content/Context;)V
@@ -4900,6 +4914,8 @@
     iput-object v2, p0, Lcom/ibopro/ultra/apk;->user:Landroid/widget/EditText;
 
     invoke-static {v2}, Lcom/ibopro/ultra/Pair;->style(Landroid/widget/EditText;)V
+
+    invoke-static {v2}, Lcom/ibopro/ultra/LoginEye;->field(Landroid/widget/EditText;)V
 
     const-string v3, "Usuario"
 
@@ -4935,6 +4951,8 @@
 
     invoke-static {v2}, Lcom/ibopro/ultra/Pair;->style(Landroid/widget/EditText;)V
 
+    invoke-static {v2}, Lcom/ibopro/ultra/LoginEye;->field(Landroid/widget/EditText;)V
+
     const-string v3, "Contrase\u00f1a"
 
     invoke-virtual {v2, v3}, Landroid/widget/TextView;->setHint(Ljava/lang/CharSequence;)V
@@ -4959,7 +4977,7 @@
 
     invoke-virtual {v2, v3}, Landroid/widget/TextView;->setTextSize(F)V
 
-    invoke-virtual {v1, v2}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
+    invoke-static {v1, v2}, Lcom/ibopro/ultra/LoginEye;->attach(Landroid/widget/LinearLayout;Landroid/widget/EditText;)V
 
     new-instance v2, Landroid/widget/Button;
 
@@ -5079,10 +5097,6 @@
 
     invoke-virtual {v2, v3}, Landroid/widget/TextView;->setTextSize(F)V
 
-    invoke-virtual {v1, v2}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
-
-    invoke-static {p0, v1}, Lcom/ibopro/ultra/Server;->add(Landroid/app/Activity;Landroid/view/ViewGroup;)V
-
     new-instance v2, Landroid/widget/Button;
 
     invoke-direct {v2, p0}, Landroid/widget/Button;-><init>(Landroid/content/Context;)V
@@ -5141,8 +5155,6 @@
 
     invoke-virtual {v2, v3}, Landroid/widget/TextView;->setTextSize(F)V
 
-    invoke-virtual {v1, v2}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
-
     new-instance v2, Landroid/widget/EditText;
 
     invoke-direct {v2, p0}, Landroid/widget/EditText;-><init>(Landroid/content/Context;)V
@@ -5174,8 +5186,6 @@
     const v3, 0x41800000    # 16.0f
 
     invoke-virtual {v2, v3}, Landroid/widget/TextView;->setTextSize(F)V
-
-    invoke-virtual {v1, v2}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
 
     const v3, 0x8
 
@@ -5215,7 +5225,11 @@
 
     :cond_5
     check-cast p1, Lorg/json/JSONObject;
-
+    invoke-static {p0,p1}, Lcom/ibopro/ultra/ServicePicker;->show(Lcom/ibopro/ultra/apk;Lorg/json/JSONObject;)Z
+    move-result v0
+    if-eqz v0, :normal_reply
+    return-void
+    :normal_reply
     const-string v8, "display"
 
     invoke-virtual {p1, v8}, Lorg/json/JSONObject;->optString(Ljava/lang/String;)Ljava/lang/String;
@@ -5663,13 +5677,13 @@
 
     iput-object v0, p0, Lcom/ibopro/ultra/apk;->services:Lorg/json/JSONArray;
 
-    if-eqz v0, :cond_218
+    if-eqz v0, :cond_22d
 
     invoke-virtual {v0}, Lorg/json/JSONArray;->length()I
 
     move-result v1
 
-    if-eqz v1, :cond_218
+    if-eqz v1, :cond_22d
 
     const v2, 0x0
 
@@ -5699,20 +5713,42 @@
 
     move-result-object v3
 
+    const-string v3, ""
+
     iget-object v4, p0, Lcom/ibopro/ultra/apk;->status:Landroid/widget/TextView;
 
     invoke-virtual {v4, v3}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
 
     iget-object v0, p0, Lcom/ibopro/ultra/apk;->info:Landroid/widget/TextView;
 
-    const-string v8, "Actualizado   \u00b7   v76"
+    const-string v8, "Actualizado"
 
     invoke-virtual {v0, v8}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
 
+    iget-object v0, p0, Lcom/ibopro/ultra/apk;->allowed:Lorg/json/JSONArray;
+
+    if-eqz v0, :cond_223
+
+    invoke-virtual {v0}, Lorg/json/JSONArray;->length()I
+
+    move-result v1
+
+    if-nez v1, :cond_22c
+
+    :cond_223
+    iget v1, p0, Lcom/ibopro/ultra/apk;->page:I
+
+    if-nez v1, :cond_22c
+
+    iget-object v0, p0, Lcom/ibopro/ultra/apk;->lists:Landroid/view/View;
+
+    invoke-virtual {v0}, Landroid/view/View;->performClick()Z
+
+    :cond_22c
     return-void
 
-    :cond_218
-    const-string v8, "Sin DNS. Puedes usar la demo o activar por MAC."
+    :cond_22d
+    const-string v8, "Servicio no disponible. Vuelve a intentarlo."
 
     iput-object v8, p0, Lcom/ibopro/ultra/apk;->feedback:Ljava/lang/String;
 
@@ -5844,6 +5880,95 @@
     iget-object v6, p0, Lcom/ibopro/ultra/apk;->status:Landroid/widget/TextView;
 
     invoke-virtual {v6, v1}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
+
+    return-void
+.end method
+
+.method public redeemQr(Ljava/lang/String;Ljava/lang/String;)V
+    .registers 13
+
+    iget-object v0, p0, Lcom/ibopro/ultra/apk;->form:Landroid/widget/ScrollView;
+
+    invoke-virtual {v0}, Landroid/view/View;->isShown()Z
+
+    move-result v0
+
+    if-nez v0, :cond_9
+
+    return-void
+
+    :cond_9
+    new-instance v4, Lorg/json/JSONObject;
+
+    invoke-direct {v4}, Lorg/json/JSONObject;-><init>()V
+
+    const-string v8, "qrId"
+
+    invoke-virtual {v4, v8, p1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    const-string v8, "qrKey"
+
+    invoke-virtual {v4, v8, p2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    const-string v8, "Preparando la lista\u2026"
+
+    iput-object v8, p0, Lcom/ibopro/ultra/apk;->feedback:Ljava/lang/String;
+
+    iget-object v6, p0, Lcom/ibopro/ultra/apk;->info:Landroid/widget/TextView;
+
+    invoke-virtual {v6, v8}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
+
+    iget-object v6, p0, Lcom/ibopro/ultra/apk;->status:Landroid/widget/TextView;
+
+    invoke-virtual {v6, v8}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
+
+    invoke-virtual {p0}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+
+    move-result-object v5
+
+    const-string v6, "android_id"
+
+    invoke-static {v5, v6}, Landroid/provider/Settings$Secure;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v7
+
+    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
+
+    const-string v8, "androidId"
+
+    invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    const-string v7, "58"
+
+    const-string v8, "homeVersion"
+
+    invoke-virtual {v4, v8, v7}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    invoke-static/range {p0 .. p0}, Lcom/ibopro/ultra/Server;->api(Landroid/content/Context;)Ljava/lang/String;
+
+    move-result-object v7
+
+    new-instance v5, Lcom/android/volley/toolbox/JsonObjectRequest;
+
+    invoke-direct {v5, v7, v4, p0, p0}, Lcom/android/volley/toolbox/JsonObjectRequest;-><init>(Ljava/lang/String;Lorg/json/JSONObject;Lcom/android/volley/Response$Listener;Lcom/android/volley/Response$ErrorListener;)V
+
+    const v6, 0x0
+
+    invoke-virtual {v5, v6}, Lcom/android/volley/Request;->setShouldCache(Z)Lcom/android/volley/Request;
+
+    const v4, 0x7530
+
+    const v7, 0x3f800000    # 1.0f
+
+    new-instance v3, Lcom/android/volley/DefaultRetryPolicy;
+
+    invoke-direct {v3, v4, v6, v7}, Lcom/android/volley/DefaultRetryPolicy;-><init>(IIF)V
+
+    invoke-virtual {v5, v3}, Lcom/android/volley/Request;->setRetryPolicy(Lcom/android/volley/RetryPolicy;)Lcom/android/volley/Request;
+
+    iget-object v6, p0, Lcom/ibopro/ultra/apk;->queue:Lcom/android/volley/RequestQueue;
+
+    invoke-virtual {v6, v5}, Lcom/android/volley/RequestQueue;->add(Lcom/android/volley/Request;)Lcom/android/volley/Request;
 
     return-void
 .end method
@@ -6048,7 +6173,7 @@
 
     const v1, 0x8
 
-    if-ne v0, v1, :cond_114
+    if-ne v0, v1, :cond_117
 
     const v0, 0x0
 
@@ -6067,6 +6192,8 @@
     invoke-static {v5, v6}, Landroid/provider/Settings$Secure;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v7
+
+    invoke-static {p0, v4}, Lcom/ibopro/ultra/DeviceProfile;->attach(Landroid/content/Context;Lorg/json/JSONObject;)V
 
     const-string v8, "androidId"
 
@@ -6106,26 +6233,26 @@
 
     return-void
 
-    :cond_114
+    :cond_117
     iget v0, p0, Lcom/ibopro/ultra/apk;->lite:I
 
-    if-nez v0, :cond_122
+    if-nez v0, :cond_125
 
-    :try_start_118
+    :try_start_11b
     invoke-static {p0}, Lcom/ibopro/ultra/Catalog;->read(Lcom/ibopro/ultra/apk;)V
-    :try_end_11b
-    .catchall {:try_start_118 .. :try_end_11b} :catchall_11c
+    :try_end_11e
+    .catchall {:try_start_11b .. :try_end_11e} :catchall_11f
 
     return-void
 
-    :catchall_11c
+    :catchall_11f
     move-exception v0
 
     const v0, 0x1
 
     iput v0, p0, Lcom/ibopro/ultra/apk;->lite:I
 
-    :cond_122
+    :cond_125
     invoke-virtual {p0}, Lcom/ibopro/ultra/apk;->readCompat()V
 
     return-void

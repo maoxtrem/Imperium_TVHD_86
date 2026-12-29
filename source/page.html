@@ -548,11 +548,45 @@ async function accessDesk(){
  async function load(){
    box.textContent='Consultando solicitudes…'
    try{
-     const {requests,choices,pending}=await send({action:'phase2List'})
+     const {requests,choices,pending,links=[]}=await send({action:'phase2List'})
      box.innerHTML='<h3>Vinculación de TV</h3><p>Asignar el servicio permite al usuario volver a iniciar sesión. El proveedor valida la contraseña al iniciar sesión.</p><button type="button">Actualizar solicitudes</button> <button type="button">Sincronizar directorio API</button><p role="status"></p>'
      box.querySelector('h3').textContent='Vinculación de TV · Pendientes '+pending
      const [reload,refresh]=box.querySelectorAll('button')
      const status=box.querySelector('[role=status]')
+     const manage=document.createElement('form')
+     manage.innerHTML='<h4>Servicios por dispositivo y usuario</h4><label>MAC de la TV<input name="mac" required placeholder="02:00:00:00:00:00"></label><label>Usuario<input name="username" required maxlength="256"></label><label>Proveedor<select name="service" required><option value="">Elegir servicio</option></select></label><button class="blue">Vincular servicio</button> <button type="button">Desvincular</button>'
+     for(const c of choices)manage.elements.service.add(new Option(c.name,c.id))
+     const update=async action=>{
+       if(!manage.reportValidity())return
+       const data=Object.fromEntries(new FormData(manage))
+       data.mac=data.mac.trim().toUpperCase()
+       data.username=data.username.trim()
+       if(action==='phase2Unlink'&&!confirm('¿Desvincular este servicio de '+data.username+' en '+data.mac+'?'))return
+       try{
+         await send({action,data})
+         await load()
+         box.querySelector('[role=status]').textContent=action==='phase2Link'?'Servicio vinculado. Inicia sesión en la TV.':'Servicio desvinculado. Actualiza las listas en la TV.'
+       }catch(e){status.textContent=e.message}
+     }
+     manage.onsubmit=e=>{e.preventDefault();update('phase2Link')}
+     manage.querySelector('button[type=button]').onclick=()=>update('phase2Unlink')
+     const recent=document.createElement('details')
+     recent.innerHTML='<summary>Vínculos recientes · Hasta 100</summary>'
+     for(const link of links){
+       const dns=servers.find(x=>x.id===link.dns)
+       if(!dns)continue
+       const pick=document.createElement('button')
+       pick.type='button'
+       pick.textContent=link.mac+' · '+link.username+' · '+dns.name
+       pick.onclick=()=>{
+         manage.elements.mac.value=link.mac
+         manage.elements.username.value=link.username
+         manage.elements.service.value=choices.find(c=>c.dns===dns.id)?.id||''
+         manage.elements.service.focus()
+       }
+       recent.append(pick)
+     }
+     box.append(manage,recent)
      reload.onclick=load
      refresh.onclick=async()=>{
        refresh.disabled=true
@@ -571,7 +605,7 @@ async function accessDesk(){
        select.add(new Option('Elegir servicio',''))
        for(const s of choices)select.add(new Option(s.name,s.id))
        const assign=document.createElement('button')
-       assign.textContent='Asignar'
+       assign.textContent='Vincular'
        assign.disabled=true
        select.onchange=()=>{assign.disabled=!select.value}
        assign.onclick=async()=>{

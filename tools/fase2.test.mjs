@@ -7,7 +7,7 @@ import {loginProvider} from '../pair/public-host.mjs'
 import {Readable} from 'node:stream'
 const sql=new DatabaseSync(':memory:')
 sql.exec(`CREATE TABLE panel_records(id TEXT PRIMARY KEY,kind TEXT,data TEXT);
-CREATE TABLE devices(mac TEXT,device TEXT PRIMARY KEY,proof TEXT,seen INTEGER,mode TEXT,expires INTEGER,payload TEXT);
+CREATE TABLE devices(mac TEXT,device TEXT PRIMARY KEY,proof TEXT,seen INTEGER,mode TEXT,expires INTEGER,client TEXT,payload TEXT);
 CREATE TABLE tv_settings(id INTEGER PRIMARY KEY, config TEXT);
 CREATE TABLE tv_lists(device TEXT,id TEXT,payload TEXT,PRIMARY KEY(device,id));`)
 const db={prepare(q){const st=sql.prepare(q);let args=[];return {bind(...values){args=values;return this},first:()=>st.get(...args),all:()=>({results:st.all(...args)}),run:()=>({meta:st.run(...args)})}}}
@@ -34,7 +34,7 @@ global.fetch=async url=>{
 const origin='https://panel.imperiumtvhd.com'
 const env={DB:db,PAIR_SECRET:'test',PHASE2:true,ADMIN_AUTHENTICATED:true,PAIR_FETCH:(url,init)=>pair.fetch(new Request(url,init),env)}
 const forward=req=>panel.fetch(req,env,{})
-const admin=async(action,id,service)=>(await forward(new Request(origin+'/panel',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({action,id,data:{service}})}))).json()
+const admin=async(action,id,service)=>(await forward(new Request(origin+'/panel',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({action,id,data:typeof service==='object'?service:{service}})}))).json()
 const make=data=>new Request(origin+'/api/services',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({androidId:'abcd1234',deviceType:'fire_tv',...data})})
 const login=async(user,password='ok',more={})=>(await forward(make({service:'auto',user,password,...more}))).json()
 const count=t=>sql.prepare('SELECT count(*) n FROM '+t).get().n
@@ -98,16 +98,45 @@ async function post(action,data){
 }
 const {id,key}=await post('start',{auto:true})
 const data={id,user:'unknown',password:'ok'}
-const options=await post('send',data)
-assert.equal(options.choices.length,100)
-assert.ok((await post('send',{...data,service:options.choices[3].id})).receipt)
+const link={mac:requests[0].mac,username:'unknown',service:choices[3].id}
+const beforeSelect=calls.length
+assert.ok((await login('unknown','ok',{service:choices[3].id})).error)
+assert.ok((await admin('phase2Link',null,link)).ok)
+const menu=(await login('unknown')).choices
+assert.deepEqual(menu.map(x=>x.name),['P3','P17'])
+assert.equal(calls.length,beforeSelect)
+assert.ok((await login('unknown','ok',{...other,service:menu[0].id})).error)
+assert.ok((await login('other','ok',{service:menu[0].id})).error)
+assert.equal(calls.length,beforeSelect)
+const {receipt}=await post('send',data)
+assert.ok(receipt)
 assert.ok((await post('poll',{id,key})).ready)
 const redeem=async qrKey=>(await redeemMobile(make({qrId:id,qrKey}),forward)).json()
 assert.ok((await redeem('wrong')).error)
+assert.ok((await redeem(key)).error)
+const status=await post('status',{id,receipt})
+assert.deepEqual(status.choices,menu)
+assert.equal(calls.length,beforeSelect)
+await post('status',{id,receipt,service:menu[0].id})
+assert.ok((await post('poll',{id,key})).ready)
 assert.ok((await redeem(key)).saved)
+assert.equal(calls.at(-1),'p3.provider.org')
 assert.ok((await redeem(key)).error)
 assert.equal(count('tv_lists'),5)
-assert.ok((await login('unknown')).pending)
+assert.equal((await login('unknown')).choices.length,2)
+assert.ok((await login('unknown','ok',{service:menu[1].id})).saved)
+assert.equal(calls.at(-1),'p17.provider.org')
+const visible=async()=> (await forward(make({homeVersion:'58'}))).json()
+const beforeUnlink=await visible()
+assert.equal(beforeUnlink.services.length,1)
+assert.equal(beforeUnlink.services[0].id,'auto')
+assert.equal(beforeUnlink.sources.length,3)
+assert.ok((await admin('phase2Unlink',null,link)).ok)
+assert.equal((await visible()).sources.length,2)
+assert.ok((await login('unknown','ok',{service:menu[0].id})).error)
+assert.ok((await login('unknown')).saved)
+assert.ok((await admin('phase2Link',null,link)).ok)
+assert.equal((await login('unknown')).choices.length,2)
 const second=await post('start',{auto:true})
 assert.ok((await post('send',{id:second.id,user:'unique',password:'ok'})).receipt)
 assert.ok((await post('poll',{id:second.id,key:second.key})).ready)
@@ -128,6 +157,9 @@ assert.equal(calls.length,before)
 sql.prepare("INSERT INTO panel_records VALUES (?,'dns',?)").run('p17',JSON.stringify(servers[17]))
 sql.prepare('UPDATE tv_settings SET config=? WHERE id=2').run(JSON.stringify([servers[0]]))
 sql.exec("DELETE FROM panel_records WHERE kind='dns' AND id<>'p0'")
+assert.ok((await login('single')).pending)
+const req=(await admin('phase2List')).requests.find(x=>x.username_key==='single')
+assert.ok((await admin('phase2Assign',req.id,choices[0].id)).ok)
 assert.ok((await login('single')).saved)
 assert.equal(calls.at(-1),'p0.provider.org')
 assert.equal(count('tv_lists'),6)

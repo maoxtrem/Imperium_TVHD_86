@@ -58,7 +58,8 @@ async function service(req,env){
  }
  const choices=await Promise.all(services.map(async({name,id,url},i)=>({id:await providerId({id,url}),label:services.length===1?name:name+'   ·   '+(i+1)+'/'+services.length+'   ·   Cambiar',notice:(services.length>1?'Pulsa el nombre para cambiar de servicio. ':'')+(url.startsWith('http:')?'El proveedor usa HTTP sin cifrar.':'Conexión HTTPS al proveedor.')})))
  if(!body.service&&!body.user){
- if(services.length>1)choices.unshift({id:'auto',label:'Automático por usuario · Cambiar',notice:'Si es tu primer acceso, puedes elegir el servicio. Algunos proveedores usan HTTP sin cifrar.'})
+ if(env.PHASE2)choices.splice(0,choices.length,{id:'auto',label:'Acceso con usuario',notice:''})
+ else if(services.length>1)choices.unshift({id:'auto',label:'Automático por usuario · Cambiar',notice:'Si es tu primer acceso, puedes elegir el servicio. Algunos proveedores usan HTTP sin cifrar.'})
  const {urls}=await android(null,env,id)
  const saved=urls.filter(x=>x.url!==root+'prueba.m3u')
  const date=row.mode==='live'&&row.expires>Date.now()?new Date(row.expires).toISOString().slice(0,10):''
@@ -71,9 +72,10 @@ async function service(req,env){
  const auto=!body.service||body.service==='auto'
  const server=env.PHASE2?await phase2.resolve(db,services,deviceId,user,body.service,now)
    :auto?await loginProvider(db,services,user):services[choices.findIndex(x=>x.id===body.service)]
+ if(env.PHASE2&&server?.choices)return json({choices:server.choices,error:'Elige un servicio vinculado para continuar.'})
  if(env.PHASE2&&!server&&auto) {
    await phase2.pending(db,deviceId,user,now)
-   return json({pending:true,error:'Escanea el QR para elegir tu servicio o solicita la asignación en el panel y vuelve a iniciar sesión.'})
+   return json({pending:true,error:'Tu cuenta aún no está vinculada a un proveedor. Contacta con el administrador y vuelve a iniciar sesión.'})
  }
  if(!server)return json({error:auto?'Escanea el QR y selecciona tu proveedor en el móvil para vincular la cuenta.':'Servicio cambiado. Actualiza los servidores.'})
  const check=await verifyProvider(server,user,password)
@@ -493,14 +495,15 @@ async function android(req,env,directId){
  const demo=row.mode==='demo'&&validDemoLink(cfg.demoPlaylist)?await demoWindow(db,device,row,now):null
  const enabled=row.mode==='demo'?Boolean(demo&&demo.expires_at>now):row.expires>now&&row.mode!=='pending'
  const urls=[]
+ const services=await catalog(env)
+ const blocked=env.PHASE2?await phase2.blockedLists(db,device,services):()=>false
  if(enabled&&row.mode==='demo')urls.push({id:'imperium-demo',name:'Imperium TVHD Demo',url:await demoSource(env,device,cfg),type:'m3u',is_protected:'1'})
  if(enabled&&row.mode==='live'){
  for(const entry of await assignments(secret,mac,row)){
- if(entry.expires>now&&(!entry.starts||entry.starts<=now)&&!urls.some(u=>u.url===entry.playlist.url))urls.push(entry.playlist)
+ if(entry.expires>now&&!blocked(entry.playlist.url)&&(!entry.starts||entry.starts<=now)&&!urls.some(u=>u.url===entry.playlist.url))urls.push(entry.playlist)
  }
  }
  const own=(await db.prepare('SELECT id,payload FROM tv_lists WHERE device=? ORDER BY rowid').bind(device).all()).results
- const services=await catalog(env)
  for(const item of own){
  const x=await crypt(secret,mac+item.id,item.payload,true)
  if(x.server){
@@ -508,6 +511,7 @@ async function android(req,env,directId){
  delete x.until
  const found=services.find(s=>s.id===x.server&&s.url===x.origin)
  if(!found)continue
+ if(blocked(x.url))continue
  x.name=found.name
  if(own.length>1){
  const account=new URL(x.url).searchParams.get('username')
@@ -535,7 +539,7 @@ async function manage(req,env){
   if(!server)return json({result:{error:'Servicio cambiado. Actualiza la página.'}})
   return json({result:await verifyProvider(server,body.username,body.password)})
  }
- if(env.PHASE2&&['phase2List','phase2Assign','phase2Refresh'].includes(op)){
+ if(env.PHASE2&&['phase2List','phase2Assign','phase2Link','phase2Unlink','phase2Refresh'].includes(op)){
    try{
      const servers=await catalog(env)
      return json(op==='phase2Refresh'?await phase2.refreshDirectory(db,servers):await phase2.admin(db,servers,body,Date.now()))
